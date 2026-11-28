@@ -1,0 +1,31 @@
+using AuraSculpt.Application.Abstractions;
+using AuraSculpt.Domain.Appointments;
+using AuraSculpt.Domain.BankAccounts;
+using AuraSculpt.Domain.Cabins;
+using AuraSculpt.Domain.Inventory;
+using AuraSculpt.Domain.Patients;
+using AuraSculpt.Domain.Purchases;
+using AuraSculpt.Domain.Treatments;
+using Microsoft.EntityFrameworkCore;
+
+namespace AuraSculpt.Infrastructure.Persistence;
+
+public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
+    : DbContext(options), IAppDbContext
+{
+    public DbSet<Treatment> Treatments => Set<Treatment>();
+    public DbSet<ProcedureCategory> ProcedureCategories => Set<ProcedureCategory>();
+    public DbSet<BankAccount> BankAccounts => Set<BankAccount>();
+    public DbSet<ClinicCabin> Cabins => Set<ClinicCabin>();
+    public DbSet<Patient> Patients => Set<Patient>();
+    public DbSet<Appointment> Appointments => Set<Appointment>();
+    public DbSet<AppointmentSupplyUsage> AppointmentSupplyUsages => Set<AppointmentSupplyUsage>();
+    public DbSet<MedicalSupply> MedicalSupplies => Set<MedicalSupply>();
+    public DbSet<SupplierPurchase> SupplierPurchases => Set<SupplierPurchase>();
+    public DbSet<SupplierPurchaseItem> SupplierPurchaseItems => Set<SupplierPurchaseItem>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
+    }
+}

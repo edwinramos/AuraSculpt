@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/api.ts","./src/main.tsx","./src/vite-env.d.ts","./src/views/agendacalendarview.tsx","./src/views/appointmenttrackingview.tsx","./src/views/clinicviews.tsx","./src/views/financeledgerview.tsx","./src/views/inventoryandpurchasesview.tsx","./src/views/patientsview.tsx","./src/views/purchasesview.tsx"],"version":"5.7.3"}

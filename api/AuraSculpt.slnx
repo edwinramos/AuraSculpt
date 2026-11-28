@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AuraSculpt.Api/AuraSculpt.Api.csproj" />
+    <Project Path="src/AuraSculpt.Application/AuraSculpt.Application.csproj" />
+    <Project Path="src/AuraSculpt.Domain/AuraSculpt.Domain.csproj" />
+    <Project Path="src/AuraSculpt.Infrastructure/AuraSculpt.Infrastructure.csproj" />
+  </Folder>
+</Solution>

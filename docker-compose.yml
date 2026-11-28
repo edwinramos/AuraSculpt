@@ -1,0 +1,51 @@
+name: aurasculpt
+
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: aurasculpt-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-aurasculpt}
+      POSTGRES_USER: ${POSTGRES_USER:-aurasculpt}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aurasculpt_dev}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-aurasculpt} -d ${POSTGRES_DB:-aurasculpt}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: aurasculpt-api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      ConnectionStrings__Postgres: Host=db;Port=5432;Database=${POSTGRES_DB:-aurasculpt};Username=${POSTGRES_USER:-aurasculpt};Password=${POSTGRES_PASSWORD:-aurasculpt_dev}
+      Cors__Origins__0: http://localhost:5173
+      Cors__Origins__1: http://localhost:8081
+    ports:
+      - "${API_PORT:-5080}:8080"
+
+  web:
+    build:
+      context: ./clinic-web
+      dockerfile: Dockerfile
+    container_name: aurasculpt-web
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "${WEB_PORT:-5173}:80"
+
+volumes:
+  pgdata:

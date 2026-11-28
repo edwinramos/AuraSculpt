@@ -1,0 +1,370 @@
+export interface TreatmentDto {
+  id: string;
+  name: string;
+  description?: string;
+  category: string;
+  durationMinutes: number;
+  anesthesiaLeadMinutes: number;
+  priceDop: number;
+  depositPercentage: number;
+  defaultPreOpLabs?: string[];
+  isActive: boolean;
+}
+
+export interface ProcedureCategoryDto {
+  id: string;
+  name: string;
+  isActive: boolean;
+}
+
+export interface BankAccountDto {
+  id: string;
+  bankName: string;
+  accountNumber: string;
+  accountType: string;
+  holderName: string;
+  holderDocument: string;
+  currency: 'DOP' | 'USD';
+  isActive: boolean;
+}
+
+export interface CabinDto {
+  id: string;
+  name: string;
+  description?: string;
+  isActive: boolean;
+}
+
+export interface PatientDto {
+  id: string;
+  documentId: string;
+  fullName: string;
+  whatsAppPhone: string;
+  email?: string;
+  acceptedPrivacyLaw17213: boolean;
+  allowsSocialMediaPhotos: boolean;
+}
+
+export interface SupplyUsageDto {
+  medicalSupplyId: string;
+  supplyName: string;
+  lotNumber: string;
+  quantityUsed: number;
+  unitCostUsd: number;
+}
+
+export type AppointmentStatus =
+  | 'DepositUnderReview'
+  | 'Confirmed'
+  | 'InAnesthesia'
+  | 'InProcedure'
+  | 'Completed'
+  | 'Cancelled';
+
+export interface AppointmentDto {
+  id: string;
+  code: string;
+  patientId: string;
+  patientName: string;
+  patientDocumentId: string;
+  patientWhatsApp: string;
+  patientAllowsSocialMedia: boolean;
+  treatmentId: string;
+  treatmentName: string;
+  anesthesiaLeadMinutes: number;
+  scheduledAt: string;
+  cabinName: string;
+  status: AppointmentStatus;
+  totalPriceDop: number;
+  depositAmountDop: number;
+  depositBankName: string;
+  depositReference?: string;
+  depositVoucherUrl?: string;
+  isDepositVerified: boolean;
+  balanceAmountDop: number;
+  isBalancePaid: boolean;
+  balancePaymentMethod?: 'BankTransfer' | 'CardPos' | 'Cash';
+  anesthesiaAppliedAt?: string;
+  requiredPreOpLabs?: string[];
+  arePreOpLabsApproved?: boolean;
+  whatsAppDirectUrl: string;
+  suppliesUsed: SupplyUsageDto[];
+}
+
+export interface MedicalSupplyDto {
+  id: string;
+  code: string;
+  name: string;
+  category: 'HyaluronicAcid' | 'BotulinumToxin' | 'Biostimulator' | 'SurgicalMaterial';
+  unitName: string;
+  storageLocation: string;
+  preferredSupplier?: string;
+  currentLotNumber?: string;
+  currentLotExpiry?: string;
+  stockQuantity: number;
+  minStockThreshold: number;
+  unitCostUsd: number;
+  patientPriceUsd: number;
+  stockStatus: 'OPTIMO' | 'PEDIR_PRONTO' | 'STOCK_CRITICO';
+}
+
+export interface SupplierPurchaseItemDto {
+  id: string;
+  medicalSupplyId: string;
+  supplyName: string;
+  lotNumber: string;
+  expiryDate: string;
+  quantity: number;
+  unitCost: number;
+  subtotal: number;
+}
+
+export interface StockImpactPreviewDto {
+  medicalSupplyId: string;
+  supplyName: string;
+  previousStock: number;
+  newStock: number;
+  updatedAverageCostUsd: number;
+}
+
+export interface SupplierPurchaseDto {
+  id: string;
+  supplierName: string;
+  invoiceNumber: string;
+  purchaseDate: string;
+  paymentTerm: 'Cash' | 'Credit30Days';
+  dueDate?: string | null;
+  paymentStatus: 'Paid' | 'Pending';
+  paidAt?: string | null;
+  currency: string;
+  subtotal: number;
+  taxItbis: number;
+  total: number;
+  equivalentTotalDop: number;
+  invoicePhotoUrl?: string;
+  items: SupplierPurchaseItemDto[];
+  stockImpacts: StockImpactPreviewDto[];
+}
+
+export type CashMovementType =
+  | 'Deposit50'
+  | 'BalanceSettlement'
+  | 'FullAppointmentPayment'
+  | 'SupplierPurchase';
+
+export interface CashMovementDto {
+  id: string;
+  occurredAt: string;
+  direction: 'IN' | 'OUT';
+  movementType: CashMovementType;
+  referenceCode: string;
+  patientId?: string | null;
+  appointmentId?: string | null;
+  purchaseId?: string | null;
+  counterpartyName: string;
+  concept: string;
+  paymentChannel: string;
+  originalCurrency: string;
+  originalAmount: number;
+  amountDop: number;
+  amountUsd: number;
+}
+
+export interface DailyFinancialLedgerDto {
+  date: string;
+  totalVerifiedDepositsDop: number;
+  verifiedDepositsCount: number;
+  depositsByBank: { bankName: string; amountDop: number }[];
+  totalSettledBalancesDop: number;
+  completedPatientsCount: number;
+  balancesByMethod: { methodName: string; amountDop: number }[];
+  totalBilledTodayDop: number;
+  equivalentTotalBilledUsd: number;
+  totalVialsConsumed: number;
+  totalSuppliesCostUsd: number;
+  grossClinicalMarginPercent: number;
+  refrigeratorSupplies: MedicalSupplyDto[];
+  appointmentsLedger: AppointmentDto[];
+  pendingSupplierPayables: {
+    purchaseId: string;
+    supplierName: string;
+    invoiceNumber: string;
+    dueDate?: string;
+    totalUsd: number;
+    equivalentDop: number;
+  }[];
+  movements?: CashMovementDto[];
+}
+
+const API_BASE = import.meta.env.VITE_API_URL ?? '/api';
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    headers: { 'Content-Type': 'application/json' },
+    ...init,
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(errText || `Error HTTP ${res.status}`);
+  }
+  return res.json() as Promise<T>;
+}
+
+export const api = {
+  getTreatments: () => request<TreatmentDto[]>('/treatments?onlyActive=false'),
+  createTreatment: (payload: Omit<TreatmentDto, 'id' | 'isActive'>) =>
+    request<TreatmentDto>('/treatments', { method: 'POST', body: JSON.stringify(payload) }),
+  updateTreatment: (id: string, payload: Omit<TreatmentDto, 'id' | 'isActive'>) =>
+    request<TreatmentDto>(`/treatments/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+  toggleTreatment: (id: string, isActive: boolean) =>
+    request<TreatmentDto>(`/treatments/${id}/active`, {
+      method: 'PATCH',
+      body: JSON.stringify({ isActive }),
+    }),
+  deleteTreatment: (id: string) =>
+    request<{ id: string; deleted: boolean; message: string }>(`/treatments/${id}`, {
+      method: 'DELETE',
+    }),
+
+  getTreatmentCategories: () => request<ProcedureCategoryDto[]>('/treatment-categories'),
+  createTreatmentCategory: (name: string) =>
+    request<ProcedureCategoryDto>('/treatment-categories', {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    }),
+
+  getBankAccounts: () => request<BankAccountDto[]>('/bank-accounts?onlyActive=false'),
+  createBankAccount: (payload: Omit<BankAccountDto, 'id' | 'isActive'>) =>
+    request<BankAccountDto>('/bank-accounts', { method: 'POST', body: JSON.stringify(payload) }),
+  toggleBankAccount: (id: string, isActive: boolean) =>
+    request<BankAccountDto>(`/bank-accounts/${id}/active`, {
+      method: 'PATCH',
+      body: JSON.stringify({ isActive }),
+    }),
+
+  getCabins: () => request<CabinDto[]>('/cabins?onlyActive=false'),
+  createCabin: (payload: { name: string; description?: string }) =>
+    request<CabinDto>('/cabins', { method: 'POST', body: JSON.stringify(payload) }),
+  updateCabin: (id: string, payload: { name: string; description?: string }) =>
+    request<CabinDto>(`/cabins/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+  toggleCabin: (id: string, isActive: boolean) =>
+    request<CabinDto>(`/cabins/${id}/active`, {
+      method: 'PATCH',
+      body: JSON.stringify({ isActive }),
+    }),
+  deleteCabin: (id: string) =>
+    request<{ id: string; deleted: boolean; message: string }>(`/cabins/${id}`, {
+      method: 'DELETE',
+    }),
+
+  getPatients: () => request<PatientDto[]>('/patients'),
+  upsertPatient: (payload: Omit<PatientDto, 'id'>) =>
+    request<PatientDto>('/patients', { method: 'POST', body: JSON.stringify(payload) }),
+
+  getAppointments: () => request<AppointmentDto[]>('/appointments'),
+  bookAppointment: (payload: {
+    patientDocumentId: string;
+    patientFullName: string;
+    patientWhatsAppPhone: string;
+    patientEmail?: string;
+    acceptedPrivacyLaw17213: boolean;
+    allowsSocialMediaPhotos: boolean;
+    treatmentId: string;
+    scheduledAt: string;
+    cabinName?: string;
+    depositBankName?: string;
+    depositReference?: string;
+  }) => request<AppointmentDto>('/appointments', { method: 'POST', body: JSON.stringify(payload) }),
+  verifyDeposit: (
+    id: string,
+    payload?: { depositBankName?: string; depositReference?: string }
+  ) =>
+    request<AppointmentDto>(`/appointments/${id}/verify-deposit`, {
+      method: 'POST',
+      body: JSON.stringify(payload ?? {}),
+    }),
+  rescheduleAppointment: (id: string, scheduledAt: string, cabinName?: string) =>
+    request<AppointmentDto>(`/appointments/${id}/reschedule`, {
+      method: 'PUT',
+      body: JSON.stringify({ scheduledAt, cabinName }),
+    }),
+  assignAppointmentCabin: (id: string, cabinName: string) =>
+    request<AppointmentDto>(`/appointments/${id}/cabin`, {
+      method: 'PUT',
+      body: JSON.stringify({ cabinName }),
+    }),
+  startAnesthesia: (id: string) =>
+    request<AppointmentDto>(`/appointments/${id}/start-anesthesia`, { method: 'POST' }),
+  completeAppointment: (
+    id: string,
+    balancePaymentMethod: 'BankTransfer' | 'CardPos' | 'Cash',
+    suppliesConsumed: { medicalSupplyId: string; quantityUsed: number }[]
+  ) =>
+    request<AppointmentDto>(`/appointments/${id}/complete`, {
+      method: 'POST',
+      body: JSON.stringify({ balancePaymentMethod, suppliesConsumed }),
+    }),
+
+  getSupplies: () => request<MedicalSupplyDto[]>('/inventory/supplies'),
+  createSupply: (payload: {
+    code: string;
+    name: string;
+    category: MedicalSupplyDto['category'];
+    unitName: string;
+    storageLocation: string;
+    preferredSupplier?: string;
+    currentLotNumber?: string;
+    currentLotExpiry?: string;
+    initialStock: number;
+    minStockThreshold: number;
+    unitCostUsd: number;
+    patientPriceUsd: number;
+  }) => request<MedicalSupplyDto>('/inventory/supplies', { method: 'POST', body: JSON.stringify(payload) }),
+
+  getPurchases: () => request<SupplierPurchaseDto[]>('/purchases'),
+  registerPurchase: (payload: {
+    supplierName: string;
+    invoiceNumber: string;
+    purchaseDate: string;
+    paymentTerm: 'Cash' | 'Credit30Days';
+    dueDate?: string | null;
+    currency: string;
+    applyItbis: boolean;
+    invoicePhotoUrl?: string;
+    items: {
+      medicalSupplyId: string;
+      lotNumber: string;
+      expiryDate: string;
+      quantity: number;
+      unitCost: number;
+    }[];
+  }) => request<SupplierPurchaseDto>('/purchases', { method: 'POST', body: JSON.stringify(payload) }),
+  updatePurchase: (
+    id: string,
+    payload: {
+      supplierName: string;
+      invoiceNumber: string;
+      purchaseDate: string;
+      paymentTerm: 'Cash' | 'Credit30Days';
+      dueDate?: string | null;
+      currency: string;
+      applyItbis: boolean;
+      invoicePhotoUrl?: string;
+      items: {
+        medicalSupplyId: string;
+        lotNumber: string;
+        expiryDate: string;
+        quantity: number;
+        unitCost: number;
+      }[];
+    }
+  ) =>
+    request<SupplierPurchaseDto>(`/purchases/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  markPurchasePaid: (id: string) =>
+    request<SupplierPurchaseDto>(`/purchases/${id}/mark-paid`, { method: 'POST' }),
+
+  getDailyLedger: () => request<DailyFinancialLedgerDto>('/finance/daily-ledger'),
+};
