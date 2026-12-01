@@ -89,6 +89,7 @@ export interface AppointmentDto {
   arePreOpLabsApproved?: boolean;
   whatsAppDirectUrl: string;
   suppliesUsed: SupplyUsageDto[];
+  hasUploadedVoucher?: boolean;
 }
 
 export interface MedicalSupplyDto {

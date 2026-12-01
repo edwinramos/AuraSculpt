@@ -69,7 +69,14 @@ public sealed class Appointment : Entity
         var deposit = Math.Round(totalPriceDop * pct, 2);
         var balance = totalPriceDop - deposit;
         var defaultCabin = depositPercentage is 100 ? "Consultorio" : "Cabina 1";
-        _ = requiredPreOpLabs;
+
+        // Los laboratorios preoperatorios por defecto del tratamiento se aplican
+        // a la cita (normalizados: sin espacios, sin duplicados).
+        var requiredPreOpLabsValues = requiredPreOpLabs
+            is null
+                ? []
+                : requiredPreOpLabs.Where(l => !string.IsNullOrWhiteSpace(l))
+                    .Select(l => l.Trim()).Distinct().ToList();
 
         return new Appointment
         {
@@ -87,8 +94,8 @@ public sealed class Appointment : Entity
             DepositVoucherUrl = string.IsNullOrWhiteSpace(depositVoucherUrl) ? null : depositVoucherUrl.Trim(),
             IsDepositVerified = false,
             IsBalancePaid = false,
-            RequiredPreOpLabs = string.Empty,
-            ArePreOpLabsApproved = true
+            RequiredPreOpLabs = string.Join('|', requiredPreOpLabsValues),
+            ArePreOpLabsApproved = requiredPreOpLabsValues.Count == 0,
         };
     }
 
@@ -134,6 +141,13 @@ public sealed class Appointment : Entity
             throw new InvalidOperationException("No se puede cambiar la cabina de una cita completada o cancelada.");
 
         CabinName = cabinName.Trim();
+        Touch();
+    }
+
+    /// <summary>Adjunta o reemplaza el comprobante de abono enviado desde el portal del paciente.</summary>
+    public void SetDepositVoucher(string? voucherUrl)
+    {
+        DepositVoucherUrl = string.IsNullOrWhiteSpace(voucherUrl) ? null : voucherUrl.Trim();
         Touch();
     }
 

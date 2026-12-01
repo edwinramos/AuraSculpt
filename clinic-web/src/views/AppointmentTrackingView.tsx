@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { api, AppointmentDto, CabinDto } from '../api';
 import {
   formatAppointmentSlot,
@@ -45,7 +45,31 @@ export const AppointmentTrackingView: React.FC<Props> = ({
   const [reschedulingAppt, setReschedulingAppt] = useState<AppointmentDto | null>(null);
   const [noteBank, setNoteBank] = useState('');
   const [noteReference, setNoteReference] = useState('');
+  const [voucherPreview, setVoucherPreview] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+
+  // La imagen se descarga con fetch (no <img src>) para no exponer la sesión en la URL.
+  useEffect(() => {
+    if (!inspectingApptId) { setVoucherPreview(null); return; }
+    const appt = appointments.find((a) => a.id === inspectingApptId);
+    if (!appt?.hasUploadedVoucher) { setVoucherPreview(null); return; }
+
+    let objectUrl: string | null = null;
+    let cancelled = false;
+    fetch(`/api/appointments/${appt.id}/voucher`)
+      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error('Sin comprobante'))))
+      .then((blob) => {
+        if (cancelled) return;
+        objectUrl = URL.createObjectURL(blob);
+        setVoucherPreview(objectUrl);
+      })
+      .catch(() => { if (!cancelled) setVoucherPreview(null); });
+
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [inspectingApptId, appointments]);
 
   const openInspectModal = (a: AppointmentDto) => {
     setInspectingApptId(a.id);
@@ -415,6 +439,14 @@ export const AppointmentTrackingView: React.FC<Props> = ({
                       {/* ACCIONES */}
                       <td className="py-3.5 px-4 text-right">
                         <div className="inline-flex items-center justify-end gap-1.5">
+                          {a.hasUploadedVoucher && (
+                            <span
+                              title="Comprobante adjunto por el paciente"
+                              className="material-symbols-outlined text-sm text-primary"
+                            >
+                              image
+                            </span>
+                          )}
                           <button
                             type="button"
                             onClick={() => openInspectModal(a)}
@@ -559,6 +591,36 @@ export const AppointmentTrackingView: React.FC<Props> = ({
                 </div>
               )}
             </div>
+
+            {inspectingAppt.hasUploadedVoucher && (
+              <div className="p-4 rounded-xl bg-surface-container-low border border-outline-variant/20 flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="font-bold text-sm text-on-surface">
+                    2. Comprobante enviado por el paciente
+                  </div>
+                  {voucherPreview && (
+                    <a
+                      href={voucherPreview}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-primary font-semibold hover:underline"
+                    >
+                      <span className="material-symbols-outlined text-sm">open_in_new</span>
+                      Abrir imagen
+                    </a>
+                  )}
+                </div>
+                {voucherPreview ? (
+                  <img
+                    src={voucherPreview}
+                    alt={`Comprobante de ${inspectingAppt.patientName}`}
+                    className="mt-1 max-h-64 w-full object-contain rounded-lg border border-outline-variant/40 bg-white"
+                  />
+                ) : (
+                  <div className="mt-1 text-[11px] text-on-surface-variant">Cargando comprobante…</div>
+                )}
+              </div>
+            )}
 
             <div className="flex items-center justify-between pt-2 border-t">
               <button

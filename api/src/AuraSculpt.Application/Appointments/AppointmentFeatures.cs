@@ -41,7 +41,8 @@ public sealed record AppointmentDto(
     IReadOnlyList<string> RequiredPreOpLabs,
     bool ArePreOpLabsApproved,
     string WhatsAppDirectUrl,
-    IReadOnlyList<SupplyUsageDto> SuppliesUsed);
+    IReadOnlyList<SupplyUsageDto> SuppliesUsed,
+    bool HasUploadedVoucher = false);
 
 public sealed record ListAppointmentsQuery(DateOnly? Date = null, AppointmentStatus? Status = null)
     : IRequest<IReadOnlyList<AppointmentDto>>;
@@ -79,16 +80,26 @@ public sealed class ListAppointmentsHandler(IAppDbContext db)
             .Where(t => treatmentIds.Contains(t.Id))
             .ToDictionaryAsync(t => t.Id, ct);
 
+        var appointmentIds = appointments.Select(a => a.Id).ToList();
+        var withVoucher = await db.AppointmentVouchers
+            .AsNoTracking()
+            .Where(v => appointmentIds.Contains(v.AppointmentId))
+            .Select(v => v.AppointmentId)
+            .ToListAsync(ct);
+        var voucherSet = withVoucher.ToHashSet();
+
         return appointments.Select(a =>
         {
             patients.TryGetValue(a.PatientId, out var p);
             treatments.TryGetValue(a.TreatmentId, out var t);
-            return MapDto(a, p, t?.Name ?? "Tratamiento", t?.AnesthesiaLeadMinutes ?? 20);
+            return MapDto(a, p, t?.Name ?? "Tratamiento", t?.AnesthesiaLeadMinutes ?? 20,
+                voucherSet.Contains(a.Id));
         }).ToList();
     }
 
     internal static AppointmentDto MapDto(
-        Appointment a, Patient? p, string treatmentName, int anesthesiaLeadMin)
+        Appointment a, Patient? p, string treatmentName, int anesthesiaLeadMin,
+        bool hasUploadedVoucher = false)
     {
         var phoneDigits = new string((p?.WhatsAppPhone ?? "").Where(char.IsDigit).ToArray());
         var msg = Uri.EscapeDataString(
@@ -123,7 +134,8 @@ public sealed class ListAppointmentsHandler(IAppDbContext db)
             true,
             waUrl,
             a.SuppliesUsed.Select(u => new SupplyUsageDto(
-                u.MedicalSupplyId, u.SupplyName, u.LotNumber, u.QuantityUsed, u.UnitCostUsd)).ToList());
+                u.MedicalSupplyId, u.SupplyName, u.LotNumber, u.QuantityUsed, u.UnitCostUsd)).ToList(),
+            hasUploadedVoucher);
     }
 }
 
@@ -190,7 +202,7 @@ public sealed class BookAppointmentHandler(IAppDbContext db)
             code, patient.Id, treatment.Id, c.ScheduledAt,
             c.CabinName, treatment.PriceDop,
             c.DepositBankName, c.DepositReference, c.DepositVoucherUrl,
-            [], treatment.DepositPercentage);
+            treatment.GetDefaultLabsList(), treatment.DepositPercentage);
 
         db.Appointments.Add(appointment);
         await db.SaveChangesAsync(ct);

@@ -3,15 +3,15 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
 # Restaurar primero (mejor uso de caché de capas)
-COPY global.json AuraSculpt.slnx ./
-COPY src/AuraSculpt.Domain/*.csproj src/AuraSculpt.Domain/
-COPY src/AuraSculpt.Application/*.csproj src/AuraSculpt.Application/
-COPY src/AuraSculpt.Infrastructure/*.csproj src/AuraSculpt.Infrastructure/
-COPY src/AuraSculpt.Api/*.csproj src/AuraSculpt.Api/
-RUN dotnet restore src/AuraSculpt.Api/AuraSculpt.Api.csproj
+COPY api/global.json api/AuraSculpt.slnx ./
+COPY api/src/AuraSculpt.Domain/*.csproj api/src/AuraSculpt.Domain/
+COPY api/src/AuraSculpt.Application/*.csproj api/src/AuraSculpt.Application/
+COPY api/src/AuraSculpt.Infrastructure/*.csproj api/src/AuraSculpt.Infrastructure/
+COPY api/src/AuraSculpt.Api/*.csproj api/src/AuraSculpt.Api/
+RUN dotnet restore api/src/AuraSculpt.Api/AuraSculpt.Api.csproj
 
-COPY src/ src/
-RUN dotnet publish src/AuraSculpt.Api/AuraSculpt.Api.csproj -c Release -o /app --no-restore
+COPY api/src/ api/src/
+RUN dotnet publish api/src/AuraSculpt.Api/AuraSculpt.Api.csproj -c Release -o /app --no-restore
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app

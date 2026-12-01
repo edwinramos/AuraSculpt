@@ -1,10 +1,12 @@
 using AuraSculpt.Application.Abstractions;
 using AuraSculpt.Application.Appointments;
 using AuraSculpt.Application.Inventory;
+using AuraSculpt.Application.Finance;
 using AuraSculpt.Domain.Appointments;
 using AuraSculpt.Domain.Purchases;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace AuraSculpt.Application.Finance;
 
@@ -72,10 +74,10 @@ public sealed record DailyFinancialLedgerDto(
 
 public sealed record GetDailyFinancialLedgerQuery(DateOnly? Date = null) : IRequest<DailyFinancialLedgerDto>;
 
-public sealed class GetDailyFinancialLedgerHandler(IAppDbContext db)
+public sealed class GetDailyFinancialLedgerHandler(IAppDbContext db, IOptions<FinancialOptions> options)
     : IRequestHandler<GetDailyFinancialLedgerQuery, DailyFinancialLedgerDto>
 {
-    private const decimal DopToUsdRate = 60.0m;
+    private readonly decimal DopToUsdRate = options.Value.DopToUsdRate;
 
     public async Task<DailyFinancialLedgerDto> Handle(GetDailyFinancialLedgerQuery q, CancellationToken ct)
     {

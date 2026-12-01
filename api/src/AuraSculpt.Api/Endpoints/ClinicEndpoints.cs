@@ -4,6 +4,8 @@ using AuraSculpt.Application.Cabins;
 using AuraSculpt.Application.Finance;
 using AuraSculpt.Application.Inventory;
 using AuraSculpt.Application.Purchases;
+using AuraSculpt.Application.Treatments;
+using AuraSculpt.Application.Vouchers;
 using AuraSculpt.Domain.Appointments;
 using AuraSculpt.Domain.Purchases;
 using MediatR;
@@ -108,6 +110,15 @@ public static class ClinicEndpoints
             var completed = await sender.Send(
                 new CompleteAppointmentCommand(id, req.BalancePaymentMethod, req.SuppliesConsumed), ct);
             return completed is null ? Results.NotFound() : Results.Ok(completed);
+        });
+
+        // Imagen del comprobante subida desde el portal del paciente.
+        group.MapGet("/{id:guid}/voucher", async (Guid id, ISender sender, CancellationToken ct) =>
+        {
+            var file = await sender.Send(new GetAppointmentVoucherQuery(id), ct);
+            return file is null
+                ? Results.NotFound()
+                : Results.File(file.Data, file.ContentType, file.FileName);
         });
 
         routes.MapGet("/patients", async (ISender sender, CancellationToken ct) =>

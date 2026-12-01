@@ -8,6 +8,7 @@ import {
   ProcedureCategoryDto,
   TreatmentDto,
 } from '../api';
+import { CountryPhoneInput } from '../components/CountryPhoneInput';
 
 // =====================================================================
 // UTILIDADES DE FECHA/HORA & MODAL DE REPROGRAMACIÓN DE CITAS
@@ -345,11 +346,10 @@ export const BookAppointmentView: React.FC<{
           </div>
           <div>
             <label className="text-on-surface-variant font-medium">WhatsApp (wa.me)</label>
-            <input
-              required
+            <CountryPhoneInput
               value={patientWhatsAppPhone}
-              onChange={(e) => setPatientWhatsAppPhone(e.target.value)}
-              className="mt-1 w-full border rounded-lg px-3 py-2 mono"
+              onChange={setPatientWhatsAppPhone}
+              required
             />
           </div>
         </div>

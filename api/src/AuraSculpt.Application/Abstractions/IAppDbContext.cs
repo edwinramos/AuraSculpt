@@ -17,6 +17,7 @@ public interface IAppDbContext
     DbSet<ClinicCabin> Cabins { get; }
     DbSet<Patient> Patients { get; }
     DbSet<Appointment> Appointments { get; }
+    DbSet<AppointmentVoucher> AppointmentVouchers { get; }
     DbSet<AppointmentSupplyUsage> AppointmentSupplyUsages { get; }
     DbSet<MedicalSupply> MedicalSupplies { get; }
     DbSet<SupplierPurchase> SupplierPurchases { get; }

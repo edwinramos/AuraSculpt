@@ -21,8 +21,8 @@ services:
 
   api:
     build:
-      context: ./api
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: api/Dockerfile
     container_name: aurasculpt-api
     restart: unless-stopped
     depends_on:
@@ -33,6 +33,7 @@ services:
       ConnectionStrings__Postgres: Host=db;Port=5432;Database=${POSTGRES_DB:-aurasculpt};Username=${POSTGRES_USER:-aurasculpt};Password=${POSTGRES_PASSWORD:-aurasculpt_dev}
       Cors__Origins__0: http://localhost:5173
       Cors__Origins__1: http://localhost:8081
+      PatientPortal__TokenSecret: ${PATIENT_PORTAL_TOKEN_SECRET:-aurasculpt-dev-secret-cambiar-en-produccion}
     ports:
       - "${API_PORT:-5080}:8080"
 
@@ -46,6 +47,17 @@ services:
       - api
     ports:
       - "${WEB_PORT:-5173}:80"
+
+  patient-web:
+    build:
+      context: ./patient-mobile
+      dockerfile: Dockerfile
+    container_name: aurasculpt-patient-web
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "${PATIENT_WEB_PORT:-8081}:80"
 
 volumes:
   pgdata:

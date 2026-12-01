@@ -131,6 +131,20 @@ internal sealed class AppointmentConfiguration : IEntityTypeConfiguration<Appoin
     }
 }
 
+internal sealed class AppointmentVoucherConfiguration : IEntityTypeConfiguration<AppointmentVoucher>
+{
+    public void Configure(EntityTypeBuilder<AppointmentVoucher> b)
+    {
+        b.ToTable("appointment_vouchers");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Id).ValueGeneratedNever();
+        b.Property(x => x.FileName).HasMaxLength(255).IsRequired();
+        b.Property(x => x.ContentType).HasMaxLength(60).IsRequired();
+        b.Property(x => x.Data).IsRequired();
+        b.HasIndex(x => x.AppointmentId).IsUnique();
+    }
+}
+
 internal sealed class AppointmentSupplyUsageConfiguration : IEntityTypeConfiguration<AppointmentSupplyUsage>
 {
     public void Configure(EntityTypeBuilder<AppointmentSupplyUsage> b)

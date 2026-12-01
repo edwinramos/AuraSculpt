@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using AuraSculpt.Api.Endpoints;
 using AuraSculpt.Api.Infrastructure;
+using Microsoft.AspNetCore.Authentication;
 using AuraSculpt.Application;
 using AuraSculpt.Infrastructure;
 using AuraSculpt.Infrastructure.Persistence;
@@ -20,6 +21,14 @@ builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ValidationExceptionHandler>();
 
+// Esquema propio del portal del paciente: NO es el esquema por defecto,
+// por lo que los endpoints del consultorio siguen sin exigir autenticación.
+builder.Services
+    .AddAuthentication(PatientBearerAuthenticationHandler.SchemeName)
+    .AddScheme<AuthenticationSchemeOptions, PatientBearerAuthenticationHandler>(
+        PatientBearerAuthenticationHandler.SchemeName, null);
+builder.Services.AddAuthorization();
+
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .SetIsOriginAllowed(_ => true)
     .AllowAnyHeader()
@@ -32,6 +41,8 @@ builder.Services.AddHealthChecks()
 var app = builder.Build();
 
 app.UseExceptionHandler();
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseCors();
 
 if (app.Environment.IsDevelopment())
@@ -61,6 +72,7 @@ api.MapAppointmentEndpoints();
 api.MapInventoryEndpoints();
 api.MapPurchaseEndpoints();
 api.MapFinanceEndpoints();
+api.MapPatientPortalEndpoints();
 
 app.Run();
 

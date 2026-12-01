@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { api, AppointmentDto, PatientDto } from '../api';
+import { CountryPhoneInput } from '../components/CountryPhoneInput';
 
 interface Props {
   patients: PatientDto[];
@@ -415,11 +416,10 @@ export const PatientsView: React.FC<Props> = ({
               </div>
               <div>
                 <label className="text-on-surface-variant font-medium">WhatsApp (wa.me)</label>
-                <input
-                  required
+                <CountryPhoneInput
                   value={form.whatsAppPhone}
-                  onChange={(e) => setForm({ ...form, whatsAppPhone: e.target.value })}
-                  className="mt-1 w-full border rounded-lg px-3 py-2 mono"
+                  onChange={(whatsAppPhone) => setForm({ ...form, whatsAppPhone })}
+                  required
                 />
               </div>
               <div>

@@ -23,7 +23,8 @@ public sealed class ValidationExceptionHandler(IProblemDetailsService problemDet
             ProblemDetails = new ValidationProblemDetails(errors)
             {
                 Status = StatusCodes.Status400BadRequest,
-                Title = "Errores de validación"
+                Title = "Errores de validación",
+                Detail = validation.Errors.Any() ? null : validation.Message
             }
         });
     }
