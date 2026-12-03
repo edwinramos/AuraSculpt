@@ -5,6 +5,7 @@ using AuraSculpt.Domain.Inventory;
 using AuraSculpt.Domain.Patients;
 using AuraSculpt.Domain.Purchases;
 using AuraSculpt.Domain.Treatments;
+using AuraSculpt.Domain.Users;
 using Microsoft.EntityFrameworkCore;
 
 namespace AuraSculpt.Application.Abstractions;
@@ -22,6 +23,7 @@ public interface IAppDbContext
     DbSet<MedicalSupply> MedicalSupplies { get; }
     DbSet<SupplierPurchase> SupplierPurchases { get; }
     DbSet<SupplierPurchaseItem> SupplierPurchaseItems { get; }
+    DbSet<User> Users { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

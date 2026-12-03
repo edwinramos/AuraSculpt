@@ -6,6 +6,7 @@ using AuraSculpt.Domain.Inventory;
 using AuraSculpt.Domain.Patients;
 using AuraSculpt.Domain.Purchases;
 using AuraSculpt.Domain.Treatments;
+using AuraSculpt.Domain.Users;
 using Microsoft.EntityFrameworkCore;
 
 namespace AuraSculpt.Infrastructure.Persistence;
@@ -24,6 +25,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<MedicalSupply> MedicalSupplies => Set<MedicalSupply>();
     public DbSet<SupplierPurchase> SupplierPurchases => Set<SupplierPurchase>();
     public DbSet<SupplierPurchaseItem> SupplierPurchaseItems => Set<SupplierPurchaseItem>();
+    public DbSet<User> Users => Set<User>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

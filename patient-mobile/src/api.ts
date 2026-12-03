@@ -120,6 +120,16 @@ export const api = {
   login: (phone: string) => request<PatientSession>('/patient-portal/auth/login', {
     method: 'POST', body: JSON.stringify({ phone }),
   }),
+  register: (payload: {
+    fullName: string;
+    phone: string;
+    documentId?: string;
+    email?: string;
+    acceptedPrivacyLaw17213: boolean;
+    allowsSocialMediaPhotos?: boolean;
+  }) => request<PatientSession>('/patient-portal/auth/register', {
+    method: 'POST', body: JSON.stringify(payload),
+  }),
   me: () => request<PatientProfile>('/patient-portal/me'),
   appointments: () => request<PatientAppointment[]>('/patient-portal/appointments'),
   treatments: () => request<PatientTreatment[]>('/patient-portal/treatments'),

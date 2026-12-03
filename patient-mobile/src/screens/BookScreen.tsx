@@ -16,9 +16,15 @@ interface Props {
   }) => Promise<PatientAppointment>;
   onViewAppointments: () => void;
   onGoHome: () => void;
+  embedded?: boolean;
+  extraDisabled?: boolean;
+  onBeforeSubmit?: () => string | null;
 }
 
-export function BookScreen({ treatments, accounts, onSubmit, onViewAppointments, onGoHome }: Props) {
+export function BookScreen({
+  treatments, accounts, onSubmit, onViewAppointments, onGoHome,
+  embedded = false, extraDisabled = false, onBeforeSubmit,
+}: Props) {
   const [treatmentId, setTreatmentId] = useState<string>('');
   const [date, setDate] = useState(todayInClinic());
   const [time, setTime] = useState('');
@@ -73,6 +79,10 @@ export function BookScreen({ treatments, accounts, onSubmit, onViewAppointments,
   }
 
   async function submit() {
+    if (onBeforeSubmit) {
+      const preError = onBeforeSubmit();
+      if (preError) { setError(preError); return; }
+    }
     if (!treatment) { setError('Selecciona un procedimiento.'); return; }
     if (!scheduledAt || loadingSlots) { setError('Elige un horario disponible para agendar.'); return; }
     if (tooSoon) { setError('Ese horario ya no está disponible. Elige otro.'); return; }
@@ -124,15 +134,19 @@ export function BookScreen({ treatments, accounts, onSubmit, onViewAppointments,
 
   return (
     <div className="space-y-5 pb-2">
-      <ScreenTitle eyebrow="Nueva reserva" title="Agendar cita" />
+      {!embedded && (
+        <>
+          <ScreenTitle eyebrow="Nueva reserva" title="Agendar cita" />
 
-      <div className="flex items-center gap-2">
-        {['01 Procedimiento', '02 Fecha', '03 Pago', '04 Imagen'].map((label, i) => (
-          <div key={label} className={`flex flex-1 items-center gap-1.5 rounded-full px-2 py-1.5 ${i === 0 ? 'bg-primary-container text-white' : 'bg-surface-container text-on-surface-variant'}`}>
-            <span className="mono text-[9px]">{label}</span>
+          <div className="flex items-center gap-2">
+            {['01 Procedimiento', '02 Fecha', '03 Pago', '04 Imagen'].map((label, i) => (
+              <div key={label} className={`flex flex-1 items-center gap-1.5 rounded-full px-2 py-1.5 ${i === 0 ? 'bg-primary-container text-white' : 'bg-surface-container text-on-surface-variant'}`}>
+                <span className="mono text-[9px]">{label}</span>
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
+        </>
+      )}
 
       <section>
         <Heading number="01" title="Elige tu procedimiento" required />
@@ -307,16 +321,19 @@ export function BookScreen({ treatments, accounts, onSubmit, onViewAppointments,
         </div>
       )}
 
-      <div className="rounded-3xl bg-surface-container p-4">
-        <div className="flex items-start gap-2 text-[10px] leading-relaxed text-on-surface-variant">
-          <Icon name="lock" className="mt-0.5 shrink-0 text-sm text-primary" />
-          <span>Al confirmar aceptas el Acuerdo de Privacidad y Consentimiento Médico (Ley 172-13) y te comprometes a realizar el abono indicado.</span>
+      {!embedded && (
+        <div className="rounded-3xl bg-surface-container p-4">
+          <div className="flex items-start gap-2 text-[10px] leading-relaxed text-on-surface-variant">
+            <Icon name="lock" className="mt-0.5 shrink-0 text-sm text-primary" />
+            <span>Al confirmar aceptas el Acuerdo de Privacidad y Consentimiento Médico (Ley 172-13) y te comprometes a realizar el abono indicado.</span>
+          </div>
         </div>
-      </div>
+      )}
 
       <button
+        type="button"
         onClick={submit}
-        disabled={!treatment || !scheduledAt || tooSoon || loadingSlots || busy || (requiresVoucher && !voucher)}
+        disabled={!treatment || !scheduledAt || tooSoon || loadingSlots || busy || (requiresVoucher && !voucher) || extraDisabled}
         className="flex w-full items-center justify-center gap-2 rounded-2xl bg-primary-container py-4 text-sm font-semibold text-white shadow-lg shadow-primary/20 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
       >
         {busy ? <><Icon name="progress_activity" className="animate-spin text-lg" /> Agendando…</> : <><Icon name="event_available" className="text-lg" /> Confirmar cita</>}

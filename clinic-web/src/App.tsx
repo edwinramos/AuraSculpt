@@ -4,12 +4,17 @@ import {
   AppointmentDto,
   BankAccountDto,
   CabinDto,
+  clearStoredSession,
   DailyFinancialLedgerDto,
+  getStoredToken,
+  getStoredUser,
   MedicalSupplyDto,
   PatientDto,
   ProcedureCategoryDto,
   SupplierPurchaseDto,
   TreatmentDto,
+  UserDto,
+  UserRole,
 } from './api';
 import { AgendaCalendarView } from './views/AgendaCalendarView';
 import { AppointmentTrackingView } from './views/AppointmentTrackingView';
@@ -19,7 +24,9 @@ import {
 } from './views/ClinicViews';
 import { FinanceLedgerView } from './views/FinanceLedgerView';
 import { InventoryAndPurchasesView } from './views/InventoryAndPurchasesView';
+import { LoginView } from './views/LoginView';
 import { PatientsView } from './views/PatientsView';
+import { UsersView } from './views/UsersView';
 
 type ModuleKey =
   | 'agenda'
@@ -27,7 +34,22 @@ type ModuleKey =
   | 'pacientes'
   | 'inventario'
   | 'caja'
-  | 'configuracion';
+  | 'configuracion'
+  | 'usuarios';
+
+const ROLE_PERMISSIONS: Record<UserRole, ModuleKey[]> = {
+  Admin: ['agenda', 'seguimiento', 'pacientes', 'inventario', 'caja', 'configuracion', 'usuarios'],
+  Medico: ['agenda', 'seguimiento', 'pacientes', 'inventario'],
+  Recepcionista: ['agenda', 'seguimiento', 'pacientes', 'caja'],
+  Contador: ['caja', 'inventario', 'seguimiento'],
+};
+
+const ROLE_LABELS: Record<UserRole, string> = {
+  Admin: 'Administrador',
+  Medico: 'Médico',
+  Recepcionista: 'Recepcionista',
+  Contador: 'Contador',
+};
 
 const DEFAULT_FALLBACK_CABINS: CabinDto[] = [
   {
@@ -51,6 +73,9 @@ const DEFAULT_FALLBACK_CABINS: CabinDto[] = [
 ];
 
 export const App: React.FC = () => {
+  const [currentUser, setCurrentUser] = useState<UserDto | null>(() =>
+    getStoredToken() ? getStoredUser() : null
+  );
   const [activeModule, setActiveModule] = useState<ModuleKey>('agenda');
   const [showNewAppointmentModal, setShowNewAppointmentModal] = useState(false);
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
@@ -96,8 +121,41 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    const onUnauthorized = () => setCurrentUser(null);
+    window.addEventListener('aurasculpt:unauthorized', onUnauthorized);
+    return () => window.removeEventListener('aurasculpt:unauthorized', onUnauthorized);
+  }, []);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    const allowed = ROLE_PERMISSIONS[currentUser.role] ?? ['agenda'];
+    if (!allowed.includes(activeModule)) {
+      setActiveModule(allowed[0]);
+    }
+  }, [currentUser, activeModule]);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    api.me().then(setCurrentUser).catch(() => {});
     loadAll();
-  }, [loadAll]);
+  }, [currentUser?.id, loadAll]);
+
+  const handleLogout = () => {
+    clearStoredSession();
+    setCurrentUser(null);
+  };
+
+  if (!currentUser) {
+    return <LoginView onLoggedIn={(user) => setCurrentUser(user)} />;
+  }
+
+  const allowedModules = ROLE_PERMISSIONS[currentUser.role] ?? ['agenda'];
+  const initials = currentUser.fullName
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((n) => n[0].toUpperCase())
+    .join('');
 
   const todayLocal = new Date();
   const isSameLocalDay = (iso: string) => {
@@ -155,7 +213,14 @@ export const App: React.FC = () => {
       label: 'Catálogo, Cabinas & Cuentas',
       icon: 'tune',
     },
+    {
+      key: 'usuarios',
+      label: 'Usuarios y Roles',
+      icon: 'manage_accounts',
+    },
   ];
+
+  const visibleNavItems = navItems.filter((item) => allowedModules.includes(item.key));
 
   const handleOpenPatientRecord = (patientId: string) => {
     setSelectedPatientId(patientId);
@@ -186,7 +251,7 @@ export const App: React.FC = () => {
           </div>
 
           <nav className="flex flex-col gap-1 p-3 text-sm">
-            {navItems.map((item) => {
+            {visibleNavItems.map((item) => {
               const isActive = activeModule === item.key;
               return (
                 <button
@@ -219,20 +284,28 @@ export const App: React.FC = () => {
           </nav>
         </div>
 
-        <div className="p-4 border-t border-outline-variant/20 bg-surface-container-low/40 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-primary-container text-white font-bold flex items-center justify-center text-sm">
-            MH
-          </div>
-          <div>
-            <div className="text-xs font-bold">Dr. Milton Herrera</div>
-            <div className="mono text-[10px] text-on-surface-variant">Cirujano Armonizador</div>
-            <div className="flex items-center gap-1 mt-0.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse"></span>
-              <span className="mono text-[9px] text-primary font-bold uppercase">
-                API .NET 10 + Postgres
-              </span>
+        <div className="p-4 border-t border-outline-variant/20 bg-surface-container-low/40 space-y-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-full bg-primary-container text-white font-bold flex items-center justify-center text-sm shrink-0">
+              {initials || 'US'}
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-bold truncate">{currentUser.fullName}</div>
+              <div className="mono text-[10px] text-primary font-semibold uppercase">
+                {ROLE_LABELS[currentUser.role]}
+              </div>
+              <div className="mono text-[9px] text-on-surface-variant truncate">
+                {currentUser.documentId}
+              </div>
             </div>
           </div>
+          <button
+            onClick={handleLogout}
+            className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-outline-variant/40 bg-white text-xs font-medium text-on-surface-variant hover:text-error hover:border-error/40 transition-colors"
+          >
+            <span className="material-symbols-outlined text-sm">logout</span>
+            <span>Cerrar sesión</span>
+          </button>
         </div>
       </aside>
 
@@ -362,6 +435,10 @@ export const App: React.FC = () => {
               appointments={appointments}
               onRefresh={loadAll}
             />
+          )}
+
+          {activeModule === 'usuarios' && currentUser.role === 'Admin' && (
+            <UsersView currentUserId={currentUser.id} />
           )}
         </main>
       </div>

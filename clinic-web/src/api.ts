@@ -198,15 +198,78 @@ export interface DailyFinancialLedgerDto {
 }
 
 const API_BASE = import.meta.env.VITE_API_URL ?? '/api';
+const TOKEN_STORAGE_KEY = 'aurasculpt_clinic_token';
+const USER_STORAGE_KEY = 'aurasculpt_clinic_user';
+
+export type UserRole = 'Admin' | 'Medico' | 'Recepcionista' | 'Contador';
+
+export interface UserDto {
+  id: string;
+  documentId: string;
+  fullName: string;
+  email?: string;
+  role: UserRole;
+  isActive: boolean;
+}
+
+export interface UserSession {
+  token: string;
+  expires: string;
+  user: UserDto;
+}
+
+export function getStoredToken(): string | null {
+  return localStorage.getItem(TOKEN_STORAGE_KEY);
+}
+
+export function getStoredUser(): UserDto | null {
+  const raw = localStorage.getItem(USER_STORAGE_KEY);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as UserDto;
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredSession(session: UserSession): void {
+  localStorage.setItem(TOKEN_STORAGE_KEY, session.token);
+  localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(session.user));
+}
+
+export function clearStoredSession(): void {
+  localStorage.removeItem(TOKEN_STORAGE_KEY);
+  localStorage.removeItem(USER_STORAGE_KEY);
+}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = getStoredToken();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(init?.headers as Record<string, string> | undefined),
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
   const res = await fetch(`${API_BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json' },
     ...init,
+    headers,
   });
   if (!res.ok) {
+    if (res.status === 401 && !path.startsWith('/auth/login')) {
+      clearStoredSession();
+      window.dispatchEvent(new Event('aurasculpt:unauthorized'));
+    }
     const errText = await res.text();
-    throw new Error(errText || `Error HTTP ${res.status}`);
+    let message = errText;
+    try {
+      const parsed = JSON.parse(errText);
+      if (parsed?.message) message = parsed.message;
+    } catch {
+      // ignore non-json
+    }
+    throw new Error(message || `Error HTTP ${res.status}`);
   }
   return res.json() as Promise<T>;
 }
@@ -368,4 +431,25 @@ export const api = {
     request<SupplierPurchaseDto>(`/purchases/${id}/mark-paid`, { method: 'POST' }),
 
   getDailyLedger: () => request<DailyFinancialLedgerDto>('/finance/daily-ledger'),
+
+  login: (documentId: string, password: string) =>
+    request<UserSession>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ documentId, password }),
+    }),
+  me: () => request<UserDto>('/auth/me'),
+  listUsers: () => request<UserDto[]>('/auth/users'),
+  registerUser: (payload: {
+    documentId: string;
+    fullName: string;
+    email?: string;
+    password: string;
+    role: UserRole;
+  }) =>
+    request<UserSession>('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  toggleUserActive: (id: string) =>
+    request<UserDto>(`/auth/users/${id}/toggle-active`, { method: 'PATCH' }),
 };

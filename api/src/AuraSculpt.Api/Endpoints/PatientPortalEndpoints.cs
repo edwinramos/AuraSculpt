@@ -32,27 +32,43 @@ public static class PatientPortalEndpoints
             Results.Ok(await sender.Send(new PatientLoginCommand(req.Phone), ct)))
             .AllowAnonymous();
 
+        // registro del paciente (nuevo o actualización de datos básicos)
+        group.MapPost("/auth/register", async (PatientRegistrationRequest req, ISender sender, CancellationToken ct) =>
+        {
+            var command = new RegisterPatientCommand(
+                req.FullName,
+                PatientPhone.Normalize(req.Phone),
+                req.DocumentId,
+                req.Email,
+                req.AcceptedPrivacyLaw17213,
+                req.AllowsSocialMediaPhotos);
+            var session = await sender.Send(command, ct);
+            return Results.Ok(session);
+        })
+        .AllowAnonymous()
+        .DisableAntiforgery();
+
         group.MapGet("/me", async (HttpContext ctx, ISender sender, CancellationToken ct) =>
         {
             var result = await sender.Send(new GetPatientProfileQuery(PatientId(ctx)), ct);
             return result is null ? Results.NotFound() : Results.Ok(result);
-        }).RequireAuthorization();
+        }).RequireAuthorization(p => p.AddAuthenticationSchemes(PatientBearerAuthenticationHandler.SchemeName).RequireAuthenticatedUser());
 
         group.MapGet("/appointments", async (HttpContext ctx, ISender sender, CancellationToken ct) =>
             Results.Ok(await sender.Send(new ListMyAppointmentsQuery(PatientId(ctx)), ct)))
-            .RequireAuthorization();
+            .RequireAuthorization(p => p.AddAuthenticationSchemes(PatientBearerAuthenticationHandler.SchemeName).RequireAuthenticatedUser());
 
         group.MapGet("/treatments", async (ISender sender, CancellationToken ct) =>
             Results.Ok(await sender.Send(new ListPortalTreatmentsQuery(), ct)))
-            .RequireAuthorization();
+            .AllowAnonymous();
 
         group.MapGet("/availability", async (DateOnly date, ISender sender, CancellationToken ct) =>
             Results.Ok(await sender.Send(new GetAvailableSlotsQuery(date), ct)))
-            .RequireAuthorization();
+            .AllowAnonymous();
 
         group.MapGet("/deposit-accounts", async (ISender sender, CancellationToken ct) =>
             Results.Ok(await sender.Send(new ListDepositAccountsQuery(), ct)))
-            .RequireAuthorization();
+            .AllowAnonymous();
 
         group.MapPost("/appointments", async (HttpContext ctx, ISender sender, CancellationToken ct) =>
         {
@@ -69,7 +85,7 @@ public static class PatientPortalEndpoints
                 PatientId(ctx), treatmentId, scheduledAt,
                 string.IsNullOrWhiteSpace(bank) ? null : bank, voucher), ct);
             return Results.Created($"/api/patient-portal/appointments/{created.Id}", created);
-        }).RequireAuthorization().DisableAntiforgery();
+        }).RequireAuthorization(p => p.AddAuthenticationSchemes(PatientBearerAuthenticationHandler.SchemeName).RequireAuthenticatedUser()).DisableAntiforgery();
 
         group.MapPost("/appointments/{id:guid}/voucher", async (
             HttpContext ctx, Guid id, ISender sender, CancellationToken ct) =>
@@ -79,7 +95,7 @@ public static class PatientPortalEndpoints
                 ?? throw new ValidationException("Selecciona una imagen de comprobante.");
             var updated = await sender.Send(new UploadPatientVoucherCommand(PatientId(ctx), id, upload), ct);
             return Results.Ok(updated);
-        }).RequireAuthorization().DisableAntiforgery();
+        }).RequireAuthorization(p => p.AddAuthenticationSchemes(PatientBearerAuthenticationHandler.SchemeName).RequireAuthenticatedUser()).DisableAntiforgery();
 
         group.MapGet("/appointments/{id:guid}/voucher", async (
             HttpContext ctx, Guid id, ISender sender, CancellationToken ct) =>
@@ -88,7 +104,7 @@ public static class PatientPortalEndpoints
             return file is null
                 ? Results.NotFound()
                 : Results.File(file.Data, file.ContentType, file.FileName);
-        }).RequireAuthorization();
+        }).RequireAuthorization(p => p.AddAuthenticationSchemes(PatientBearerAuthenticationHandler.SchemeName).RequireAuthenticatedUser());
 
         return routes;
     }

@@ -48,6 +48,77 @@ public sealed record PatientSessionDto(
     DateTimeOffset ExpiresAt,
     PatientProfileDto Patient);
 
+public sealed record PatientRegistrationRequest(
+    string FullName,
+    string Phone,
+    string? DocumentId,
+    string? Email,
+    bool AcceptedPrivacyLaw17213,
+    bool AllowsSocialMediaPhotos);
+
+public sealed record RegisterPatientCommand(
+    string FullName,
+    string Phone,
+    string DocumentId,
+    string? Email,
+    bool AcceptedPrivacyLaw17213,
+    bool AllowsSocialMediaPhotos) : IRequest<PatientSessionDto>;
+
+public sealed class RegisterPatientValidator : AbstractValidator<RegisterPatientCommand>
+{
+    public RegisterPatientValidator()
+    {
+        RuleFor(x => x.FullName)
+            .NotEmpty().WithMessage("El nombre completo es obligatorio.")
+            .MaximumLength(150).WithMessage("El nombre es demasiado largo.");
+        RuleFor(x => x.Phone)
+            .NotEmpty().WithMessage("El número de teléfono es obligatorio.")
+            .Must(p => PatientPhone.Normalize(p).Length is >= 8 and <= 15)
+            .WithMessage("El número de teléfono no es válido.");
+        RuleFor(x => x.AcceptedPrivacyLaw17213)
+            .Equal(true).WithMessage("Debes aceptar el Acuerdo de Privacidad y Consentimiento Médico (Ley 172-13).");
+    }
+}
+
+public sealed class RegisterPatientHandler(
+    IAppDbContext db,
+    IPatientTokenService tokens)
+    : IRequestHandler<RegisterPatientCommand, PatientSessionDto>
+{
+    public async Task<PatientSessionDto> Handle(RegisterPatientCommand c, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(c.FullName))
+            throw new ValidationException("El nombre completo es obligatorio.");
+        if (string.IsNullOrWhiteSpace(c.Phone))
+            throw new ValidationException("El número de teléfono es obligatorio.");
+
+        var phone = PatientPhone.Normalize(c.Phone);
+
+        // Genera un identificador de respaldo si el paciente no posee cédula/pasaporte
+        // todavía; el id real se pide después a la recepción.
+        var documentId = string.IsNullOrWhiteSpace(c.DocumentId)
+            ? $"REG-{phone}-{DateTimeOffset.UtcNow:yyyyMMdd-HHmmss}"
+            : c.DocumentId.Trim();
+
+        var upsert = new AuraSculpt.Application.Patients.UpsertPatientCommand(
+            documentId, c.FullName, phone, c.Email, c.AcceptedPrivacyLaw17213, c.AllowsSocialMediaPhotos);
+        var patient = await new AuraSculpt.Application.Patients.UpsertPatientHandler(db).Handle(upsert, ct);
+
+        var lifetime = TimeSpan.FromDays(7);
+        return new PatientSessionDto(
+            tokens.Issue(patient.Id, lifetime),
+            DateTimeOffset.UtcNow.Add(lifetime),
+            new PatientProfileDto(
+                patient.Id,
+                patient.FullName,
+                patient.DocumentId,
+                patient.WhatsAppPhone,
+                patient.Email,
+                patient.AcceptedPrivacyLaw17213,
+                patient.AllowsSocialMediaPhotos));
+    }
+}
+
 public sealed record PatientLoginCommand(string Phone) : IRequest<PatientSessionDto>;
 
 public sealed class PatientLoginValidator : AbstractValidator<PatientLoginCommand>

@@ -21,6 +21,7 @@ public static class DependencyInjection
             .UseSnakeCaseNamingConvention());
 
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
+        services.AddScoped<AuthService>();
         services.AddSingleton<IPatientTokenService, PatientTokenService>();
 
         // Tasa DOP -> USD configurable por entorno (section: Financial:FX, default 60.0).
