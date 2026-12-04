@@ -77,6 +77,7 @@ export const App: React.FC = () => {
     getStoredToken() ? getStoredUser() : null
   );
   const [activeModule, setActiveModule] = useState<ModuleKey>('agenda');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [showNewAppointmentModal, setShowNewAppointmentModal] = useState(false);
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
   const [focusedAppointmentId, setFocusedAppointmentId] = useState<string | null>(null);
@@ -229,45 +230,58 @@ export const App: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-surface text-on-surface">
-      {/* SIDEBAR COHESIVO DE 5 MÓDULOS */}
-      <aside className="fixed left-0 top-0 h-full w-[260px] bg-white z-50 flex flex-col justify-between border-r border-outline-variant/30 shadow-xs">
+      {/* SIDEBAR COHESIVO — se puede colapsar a solo iconos */}
+      <aside
+        className={`fixed left-0 top-0 h-full bg-white z-50 flex flex-col justify-between border-r border-outline-variant/30 shadow-xs transition-all duration-200 ${
+          sidebarCollapsed ? 'w-[76px]' : 'w-[260px]'
+        }`}
+      >
         <div>
-          <div className="p-5 flex items-center gap-3 border-b border-outline-variant/20">
-            <div className="w-9 h-9 rounded-xl bg-primary-container flex items-center justify-center text-white font-bold">
+          <div
+            className={`flex items-center border-b border-outline-variant/20 ${
+              sidebarCollapsed ? 'justify-center p-3' : 'p-5 gap-3'
+            }`}
+          >
+            <div className="w-9 h-9 rounded-xl bg-primary-container flex items-center justify-center text-white font-bold shrink-0">
               A
             </div>
-            <div>
-              <div className="text-[15px] font-bold tracking-wider uppercase leading-tight">
-                AURASCULPT
+            {!sidebarCollapsed && (
+              <div className="min-w-0">
+                <div className="text-[15px] font-bold tracking-wider uppercase leading-tight">
+                  AURASCULPT
+                </div>
+                <div className="mono text-[10px] text-on-surface-variant uppercase">
+                  DR. MILTON HERRERA
+                </div>
               </div>
-              <div className="mono text-[10px] text-on-surface-variant uppercase">
-                DR. MILTON HERRERA
-              </div>
+            )}
+          </div>
+
+          {!sidebarCollapsed && (
+            <div className="px-4 pt-4 pb-1 mono text-[10px] text-on-surface-variant uppercase tracking-wider">
+              Módulos del Consultorio
             </div>
-          </div>
+          )}
 
-          <div className="px-4 pt-4 pb-1 mono text-[10px] text-on-surface-variant uppercase tracking-wider">
-            Módulos del Consultorio
-          </div>
-
-          <nav className="flex flex-col gap-1 p-3 text-sm">
+          <nav className={`flex flex-col gap-1 text-sm ${sidebarCollapsed ? 'p-2' : 'p-3'}`}>
             {visibleNavItems.map((item) => {
               const isActive = activeModule === item.key;
               return (
                 <button
                   key={item.key}
                   onClick={() => setActiveModule(item.key)}
-                  className={`flex items-center justify-between px-3.5 py-2.5 rounded-lg text-left transition-all ${
-                    isActive
-                      ? 'bg-primary-container text-white font-medium shadow-xs'
-                      : 'text-on-surface-variant hover:bg-surface-container-low'
+                  title={sidebarCollapsed ? item.label : undefined}
+                  className={`rounded-lg text-left transition-all ${
+                    sidebarCollapsed
+                      ? `flex flex-col items-center gap-1 px-0 py-3 ${isActive ? 'bg-primary-container text-white shadow-xs' : 'text-on-surface-variant hover:bg-surface-container-low'}`
+                      : `flex items-center justify-between px-3.5 py-2.5 ${isActive ? 'bg-primary-container text-white font-medium shadow-xs' : 'text-on-surface-variant hover:bg-surface-container-low'}`
                   }`}
                 >
-                  <div className="flex items-center gap-2.5">
+                  <div className={`flex items-center ${sidebarCollapsed ? 'flex-col gap-1' : 'gap-2.5'}`}>
                     <span className="material-symbols-outlined text-lg">{item.icon}</span>
-                    <span className="text-xs">{item.label}</span>
+                    {!sidebarCollapsed && <span className="text-xs">{item.label}</span>}
                   </div>
-                  {item.badge !== undefined && (
+                  {!sidebarCollapsed && item.badge !== undefined && (
                     <span
                       className={`mono text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
                         isActive
@@ -284,40 +298,59 @@ export const App: React.FC = () => {
           </nav>
         </div>
 
-        <div className="p-4 border-t border-outline-variant/20 bg-surface-container-low/40 space-y-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-primary-container text-white font-bold flex items-center justify-center text-sm shrink-0">
-              {initials || 'US'}
-            </div>
-            <div className="min-w-0">
-              <div className="text-xs font-bold truncate">{currentUser.fullName}</div>
-              <div className="mono text-[10px] text-primary font-semibold uppercase">
-                {ROLE_LABELS[currentUser.role]}
+        {!sidebarCollapsed && (
+          <div className="p-4 border-t border-outline-variant/20 bg-surface-container-low/40 space-y-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-primary-container text-white font-bold flex items-center justify-center text-sm shrink-0">
+                {initials || 'US'}
               </div>
-              <div className="mono text-[9px] text-on-surface-variant truncate">
-                {currentUser.documentId}
+              <div className="min-w-0">
+                <div className="text-xs font-bold truncate">{currentUser.fullName}</div>
+                <div className="mono text-[10px] text-primary font-semibold uppercase">
+                  {ROLE_LABELS[currentUser.role]}
+                </div>
+                <div className="mono text-[9px] text-on-surface-variant truncate">
+                  {currentUser.documentId}
+                </div>
               </div>
             </div>
+            <button
+              onClick={handleLogout}
+              className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-outline-variant/40 bg-white text-xs font-medium text-on-surface-variant hover:text-error hover:border-error/40 transition-colors"
+            >
+              <span className="material-symbols-outlined text-sm">logout</span>
+              <span>Cerrar sesión</span>
+            </button>
           </div>
-          <button
-            onClick={handleLogout}
-            className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-outline-variant/40 bg-white text-xs font-medium text-on-surface-variant hover:text-error hover:border-error/40 transition-colors"
-          >
-            <span className="material-symbols-outlined text-sm">logout</span>
-            <span>Cerrar sesión</span>
-          </button>
-        </div>
+        )}
       </aside>
 
       {/* MAIN AREA */}
-      <div className="pl-[260px]">
-        <header className="fixed top-0 left-[260px] right-0 h-16 bg-surface/85 backdrop-blur-xl z-40 border-b border-outline-variant/20 flex items-center justify-between px-8">
-          <div className="flex items-center gap-2 text-xs text-on-surface-variant mono uppercase">
-            <span>AURASCULPT SUITE</span>
-            <span>/</span>
-            <span className="text-primary font-bold">
-              {navItems.find((n) => n.key === activeModule)?.label}
-            </span>
+      <div className={sidebarCollapsed ? 'pl-[76px]' : 'pl-[260px]'}>
+        <header
+          className={`fixed top-0 right-0 h-16 bg-surface/85 backdrop-blur-xl z-40 border-b border-outline-variant/20 flex items-center justify-between px-4 md:px-8 transition-all duration-200 ${
+            sidebarCollapsed ? 'left-[76px]' : 'left-[260px]'
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed((c) => !c)}
+              title={sidebarCollapsed ? 'Mostrar menú lateral' : 'Ocultar menú lateral'}
+              aria-label={sidebarCollapsed ? 'Mostrar menú lateral' : 'Ocultar menú lateral'}
+              className="inline-flex items-center justify-center w-8 h-8 shrink-0 rounded-lg border border-outline-variant/40 bg-white text-on-surface-variant hover:text-primary hover:border-primary transition-colors"
+            >
+              <span className="material-symbols-outlined text-lg">
+                {sidebarCollapsed ? 'menu' : 'close'}
+              </span>
+            </button>
+            <div className="flex items-center gap-2 text-xs text-on-surface-variant mono uppercase truncate">
+              <span>AURASCULPT SUITE</span>
+              <span>/</span>
+              <span className="text-primary font-bold">
+                {navItems.find((n) => n.key === activeModule)?.label}
+              </span>
+            </div>
           </div>
 
           <div className="flex items-center gap-3">
