@@ -123,8 +123,9 @@ export const AgendaCalendarView: React.FC<AgendaCalendarViewProps> = ({
   const [completingAppt, setCompletingAppt] = useState<AppointmentDto | null>(null);
   const [reschedulingAppt, setReschedulingAppt] = useState<AppointmentDto | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<'CardPos' | 'Cash' | 'BankTransfer'>('CardPos');
-  const [selectedSupplyId, setSelectedSupplyId] = useState<string>(supplies[0]?.id ?? '');
-  const [qtyUsed, setQtyUsed] = useState<number>(1);
+  const [supplyLines, setSupplyLines] = useState<
+    { key: string; medicalSupplyId: string; quantityUsed: number }[]
+  >([]);
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -195,14 +196,44 @@ export const AgendaCalendarView: React.FC<AgendaCalendarViewProps> = ({
   const handleCompleteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!completingAppt) return;
+
+    const suppliesToConsume = supplyLines
+      .filter((l) => l.medicalSupplyId && l.quantityUsed > 0)
+      .map((l) => ({ medicalSupplyId: l.medicalSupplyId, quantityUsed: l.quantityUsed }));
+
+    if (suppliesToConsume.length === 0) {
+      notify('Selecciona al menos un insumo aplicado.');
+      return;
+    }
+
     await api.completeAppointment(
       completingAppt.id,
       paymentMethod,
-      selectedSupplyId ? [{ medicalSupplyId: selectedSupplyId, quantityUsed: qtyUsed }] : []
+      suppliesToConsume
     );
     setCompletingAppt(null);
+    setSupplyLines([]);
     await onRefresh();
     notify('Procedimiento completado, saldo liquidado y vial descontado del refrigerador.');
+  };
+
+  const addSupplyLine = () => {
+    setSupplyLines((prev) => [
+      ...prev,
+      {
+        key: `${Date.now()}-${prev.length}`,
+        medicalSupplyId: supplies[0]?.id ?? '',
+        quantityUsed: 1,
+      },
+    ]);
+  };
+
+  const removeSupplyLine = (key: string) => {
+    setSupplyLines((prev) => prev.filter((l) => l.key !== key));
+  };
+
+  const updateSupplyLine = (key: string, patch: Partial<{ medicalSupplyId: string; quantityUsed: number }>) => {
+    setSupplyLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   };
 
   const handleFinishEvaluationAndScheduleProcedure = async (a: AppointmentDto) => {
@@ -762,10 +793,16 @@ export const AgendaCalendarView: React.FC<AgendaCalendarViewProps> = ({
                                             a.balanceAmountDop > 0 && (
                                               <button
                                                 type="button"
-                                                onClick={() => {
-                                                  setCompletingAppt(a);
-                                                  setSelectedSupplyId(supplies[0]?.id ?? '');
-                                                }}
+                                               onClick={() => {
+                                                 setCompletingAppt(a);
+                                                 setSupplyLines([
+                                                   {
+                                                     key: `${Date.now()}-0`,
+                                                     medicalSupplyId: supplies[0]?.id ?? '',
+                                                     quantityUsed: 1,
+                                                   },
+                                                 ]);
+                                               }}
                                                 className="px-2 py-1 rounded bg-primary text-white text-[10px] font-bold"
                                               >
                                                 Cobrar
@@ -1155,7 +1192,13 @@ export const AgendaCalendarView: React.FC<AgendaCalendarViewProps> = ({
                           type="button"
                           onClick={() => {
                             setCompletingAppt(a);
-                            setSelectedSupplyId(supplies[0]?.id ?? '');
+                            setSupplyLines([
+                              {
+                                key: `${Date.now()}-0`,
+                                medicalSupplyId: supplies[0]?.id ?? '',
+                                quantityUsed: 1,
+                              },
+                            ]);
                           }}
                           className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-primary text-white text-xs font-semibold"
                         >
@@ -1427,34 +1470,61 @@ export const AgendaCalendarView: React.FC<AgendaCalendarViewProps> = ({
               </select>
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
-              <div className="col-span-2">
-                <label className="text-on-surface-variant font-medium">
-                  Insumo / Vial Aplicado (Refrigerador)
-                </label>
-                <select
-                  value={selectedSupplyId}
-                  onChange={(e) => setSelectedSupplyId(e.target.value)}
-                  className="mt-1 w-full border rounded-lg px-2.5 py-2 font-semibold"
-                >
-                  {supplies.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} (Stock: {s.stockQuantity})
-                    </option>
-                  ))}
-                </select>
+            <div>
+              <label className="text-on-surface-variant font-medium">
+                Insumos / Viales Aplicados (Refrigerador)
+              </label>
+              <div className="mt-1.5 space-y-2">
+                {supplyLines.map((line, idx) => (
+                  <div key={line.key} className="flex items-end gap-2">
+                    <div className="flex-1">
+                      <select
+                        value={line.medicalSupplyId}
+                        onChange={(e) =>
+                          updateSupplyLine(line.key, { medicalSupplyId: e.target.value })
+                        }
+                        className="w-full border rounded-lg px-2.5 py-2 font-semibold"
+                      >
+                        {supplies.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name} (Stock: {s.stockQuantity})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min={0.1}
+                      value={line.quantityUsed}
+                      onChange={(e) =>
+                        updateSupplyLine(line.key, { quantityUsed: Number(e.target.value) })
+                      }
+                      className="w-20 border rounded-lg px-2.5 py-2 mono font-bold text-center"
+                      title="Cantidad"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removeSupplyLine(line.key)}
+                      disabled={supplyLines.length <= 1}
+                      title="Quitar insumo"
+                      className="px-2 py-2 rounded-lg border text-error hover:bg-error-container disabled:opacity-30 disabled:cursor-not-allowed"
+                    >
+                      <span className="material-symbols-outlined text-base">delete</span>
+                    </button>
+                  </div>
+                ))}
               </div>
-              <div>
-                <label className="text-on-surface-variant font-medium">Cantidad</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min={0.1}
-                  value={qtyUsed}
-                  onChange={(e) => setQtyUsed(Number(e.target.value))}
-                  className="mt-1 w-full border rounded-lg px-2.5 py-2 mono font-bold"
-                />
-              </div>
+              <button
+                type="button"
+                onClick={addSupplyLine}
+                className="mt-2 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-primary text-primary font-semibold hover:bg-primary-container/10"
+              >
+                <span className="material-symbols-outlined text-sm">add</span>
+                {supplyLines.length === 0
+                  ? 'Agregar insumo'
+                  : `Agregar otro insumo (${supplyLines.length})`}
+              </button>
             </div>
 
             <div className="flex justify-end gap-2 pt-2">
