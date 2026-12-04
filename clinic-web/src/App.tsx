@@ -352,20 +352,6 @@ export const App: React.FC = () => {
               </span>
             </div>
           </div>
-
-          <div className="flex items-center gap-3">
-            <button
-              onClick={loadAll}
-              className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white border border-outline-variant/40 text-xs font-medium hover:bg-surface-container-low"
-            >
-              <span className="material-symbols-outlined text-sm text-primary">refresh</span>
-              <span>Sincronizar</span>
-            </button>
-            <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
-              <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
-              <span>wa.me Directo · Postgres Conectado</span>
-            </div>
-          </div>
         </header>
 
         <main className="pt-20 px-8 pb-12 max-w-[1440px] mx-auto">
