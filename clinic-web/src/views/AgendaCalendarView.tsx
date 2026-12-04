@@ -15,17 +15,22 @@ export interface AgendaCalendarViewProps {
   onOpenNewAppointment: () => void;
   onOpenPatientRecord: (patientId: string) => void;
   onScheduleProcedureForPatient?: (patientId: string) => void;
+  onGoToSeguimiento?: () => void;
 }
 
 type ViewMode = 'dia' | 'semana' | 'mes' | 'lista';
 type CabinFilter = string;
 type PaymentStage = 'scheduled' | 'deposit50' | 'paid100';
-type PaymentFilter = 'all' | PaymentStage;
+type PaymentFilter = 'all' | 'confirmed' | 'deposit50' | 'paid100';
 
 function getPaymentStage(a: AppointmentDto): PaymentStage {
   if (a.isBalancePaid || (a.isDepositVerified && a.balanceAmountDop <= 0)) return 'paid100';
   if (a.isDepositVerified) return 'deposit50';
   return 'scheduled';
+}
+
+function hasPaymentConfirmed(a: AppointmentDto): boolean {
+  return getPaymentStage(a) !== 'scheduled';
 }
 
 const DEFAULT_CABIN_NAMES = ['Consultorio', 'Cabina 1', 'Cabina 2'];
@@ -101,6 +106,7 @@ export const AgendaCalendarView: React.FC<AgendaCalendarViewProps> = ({
   onOpenNewAppointment,
   onOpenPatientRecord,
   onScheduleProcedureForPatient,
+  onGoToSeguimiento,
 }) => {
   const activeAppointments = appointments.filter((a) => a.status !== 'Cancelled');
 
@@ -116,7 +122,7 @@ export const AgendaCalendarView: React.FC<AgendaCalendarViewProps> = ({
   const [viewMode, setViewMode] = useState<ViewMode>('dia');
   const [showAllDates, setShowAllDates] = useState<boolean>(false);
   const [cabinFilter, setCabinFilter] = useState<CabinFilter>('all');
-  const [paymentFilter, setPaymentFilter] = useState<PaymentFilter>('all');
+  const [paymentFilter, setPaymentFilter] = useState<PaymentFilter>('confirmed');
   const [managedApptId, setManagedApptId] = useState<string | null>(
     focusedAppointmentId ?? null
   );
@@ -164,12 +170,13 @@ export const AgendaCalendarView: React.FC<AgendaCalendarViewProps> = ({
     (a) => cabinFilter === 'all' || a.cabinName === cabinFilter
   );
 
-  const filtered = periodByCabin.filter(
-    (a) => paymentFilter === 'all' || getPaymentStage(a) === paymentFilter
-  );
+  const filtered = periodByCabin
+    .filter(hasPaymentConfirmed)
+    .filter((a) => paymentFilter === 'all' || paymentFilter === 'confirmed' || getPaymentStage(a) === paymentFilter);
 
   const managedAppt = activeAppointments.find((a) => a.id === managedApptId) ?? null;
 
+  const confirmedCount = periodByCabin.filter(hasPaymentConfirmed).length;
   const scheduledCount = periodByCabin.filter((a) => getPaymentStage(a) === 'scheduled').length;
   const deposit50Count = periodByCabin.filter((a) => getPaymentStage(a) === 'deposit50').length;
   const paid100Count = periodByCabin.filter((a) => getPaymentStage(a) === 'paid100').length;
@@ -478,7 +485,7 @@ export const AgendaCalendarView: React.FC<AgendaCalendarViewProps> = ({
                   : 'text-on-surface-variant hover:text-on-surface'
               }`}
             >
-              Todas ({activeAppointments.length})
+              Todas ({confirmedCount})
             </button>
           </div>
 
@@ -507,23 +514,25 @@ export const AgendaCalendarView: React.FC<AgendaCalendarViewProps> = ({
         </div>
       </section>
 
-      {/* 4 KPI CARDS (FILTROS POR ESTADO DE PAGO: AGENDADAS / ABONADAS 50% / PAGO 100%) */}
+      {/* 4 KPI CARDS (FILTROS: TOTAL CON PAGO CONFIRMADO / SEGUIMIENTO / 50% / 100%) */}
       <section className="grid grid-cols-1 sm:grid-cols-4 gap-4">
         <div
-          onClick={() => setPaymentFilter('all')}
+          onClick={() => setPaymentFilter('confirmed')}
           className={`bg-white rounded-xl p-4 shadow-xs border flex flex-col justify-between gap-2 cursor-pointer transition-all ${
-            paymentFilter === 'all' ? 'border-primary ring-1 ring-primary/30' : 'border-outline-variant/20'
+            paymentFilter === 'all' || paymentFilter === 'confirmed'
+              ? 'border-primary ring-1 ring-primary/30'
+              : 'border-outline-variant/20 hover:border-primary'
           }`}
         >
           <div className="flex items-center justify-between">
             <span className="mono text-[10px] uppercase tracking-wider text-on-surface-variant">
-              Total en el Período
+              Total con Pago Confirmado
             </span>
             <span className="material-symbols-outlined text-primary text-lg">event_available</span>
           </div>
           <div>
             <span className="text-2xl font-bold text-on-surface">
-              {periodByCabin.length} En Agenda
+              {confirmedCount} En Agenda
             </span>
             <div className="mt-1.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-primary/10 text-primary text-[11px] font-medium">
               <span>
@@ -536,23 +545,20 @@ export const AgendaCalendarView: React.FC<AgendaCalendarViewProps> = ({
         </div>
 
         <div
-          onClick={() => setPaymentFilter(paymentFilter === 'scheduled' ? 'all' : 'scheduled')}
-          className={`bg-white rounded-xl p-4 shadow-xs border flex flex-col justify-between gap-2 cursor-pointer transition-all ${
-            paymentFilter === 'scheduled'
-              ? 'border-amber-600 ring-1 ring-amber-500/30'
-              : 'border-outline-variant/20 hover:border-amber-500'
-          }`}
+          onClick={onGoToSeguimiento}
+          className="bg-white rounded-xl p-4 shadow-xs border flex flex-col justify-between gap-2 cursor-pointer transition-all border-outline-variant/20 hover:border-amber-500"
+          title="Ir a Seguimiento de Citas"
         >
           <div className="flex items-center justify-between">
             <span className="mono text-[10px] uppercase tracking-wider text-on-surface-variant">
-              Agendadas (Sin Abono)
+              En Seguimiento (Sin Pago)
             </span>
-            <span className="material-symbols-outlined text-amber-600 text-lg">schedule</span>
+            <span className="material-symbols-outlined text-amber-600 text-lg">pending_actions</span>
           </div>
           <div>
-            <span className="text-2xl font-bold text-amber-800">{scheduledCount} Agendadas</span>
+            <span className="text-2xl font-bold text-amber-800">{scheduledCount} Sin Abono</span>
             <div className="mt-1.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 text-[11px] font-medium">
-              <span>⏳ Pendiente validar pago</span>
+              <span>⏳ Validar pago inicial</span>
             </div>
           </div>
         </div>

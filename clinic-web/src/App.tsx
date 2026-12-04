@@ -354,6 +354,7 @@ export const App: React.FC = () => {
                 setShowNewAppointmentModal(true);
               }}
               onOpenPatientRecord={handleOpenPatientRecord}
+              onGoToSeguimiento={() => setActiveModule('seguimiento')}
               onScheduleProcedureForPatient={(patientId) => {
                 setSelectedPatientId(patientId);
                 setShowNewAppointmentModal(true);
