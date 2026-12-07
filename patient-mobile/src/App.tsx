@@ -88,44 +88,12 @@ export const App: React.FC = () => {
     return () => { alive = false; };
   }, [loadData]);
 
-  async function handleLogin(phone: string) {
-    const result = await api.login(phone);
-    sessionStore.save(result);
-    setSession(result);
-    setProfile(result.patient);
-    setTab('home');
+  async function handleLogin(session: PatientSession, nextTab: 'home' | 'book' = 'home') {
+    sessionStore.save(session);
+    setSession(session);
+    setProfile(session.patient);
+    setTab(nextTab);
     await loadData();
-  }
-
-  async function handleRegisterAndBook(
-    patient: {
-      fullName: string;
-      phone: string;
-      documentId?: string;
-      email?: string;
-      acceptedPrivacyLaw17213: boolean;
-      allowsSocialMediaPhotos?: boolean;
-    },
-    booking: {
-      treatmentId: string;
-      scheduledAt: string;
-      depositBankName?: string;
-      voucher?: File;
-    }
-  ) {
-    const result = await api.register(patient);
-    sessionStore.save(result);
-    try {
-      const created = await api.book(booking);
-      setSession(result);
-      setProfile(result.patient);
-      setTab('appointments');
-      await loadData();
-      return created;
-    } catch (err) {
-      sessionStore.clear();
-      throw err;
-    }
   }
 
   function handleLogout() {
@@ -157,7 +125,7 @@ export const App: React.FC = () => {
     <div className="flex min-h-dvh justify-center bg-surface-container-high md:items-center md:p-6">
       <div className="relative flex h-dvh w-full max-w-[560px] flex-col overflow-hidden bg-surface shadow-2xl md:h-[min(900px,calc(100dvh-3rem))] md:rounded-[32px] md:border md:border-outline-variant/50">
         {!session || !profile ? (
-          <LoginScreen onLogin={handleLogin} onRegisterAndBook={handleRegisterAndBook} />
+          <LoginScreen onLogin={handleLogin} />
         ) : (
           <>
             <header className="z-20 shrink-0 border-b border-outline-variant/30 bg-surface/95 px-5 pb-3 pt-[max(0.85rem,env(safe-area-inset-top))] backdrop-blur-xl">

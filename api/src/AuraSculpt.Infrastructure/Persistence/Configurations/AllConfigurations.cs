@@ -40,6 +40,27 @@ internal sealed class PatientConfiguration : IEntityTypeConfiguration<Patient>
     }
 }
 
+internal sealed class EmailOtpConfiguration : IEntityTypeConfiguration<EmailOtp>
+{
+    public void Configure(EntityTypeBuilder<EmailOtp> b)
+    {
+        b.ToTable("email_otps");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Id).ValueGeneratedNever();
+        b.Property(x => x.Phone).HasMaxLength(30).IsRequired();
+        b.Property(x => x.Email).HasMaxLength(150).IsRequired();
+        b.Property(x => x.CodeHash).HasMaxLength(64).IsRequired();
+        b.Property(x => x.ExpiresAt).HasColumnType("timestamp with time zone").IsRequired();
+        b.Property(x => x.ConsumedAt).HasColumnType("timestamp with time zone");
+        b.Property(x => x.FailedAttempts).HasDefaultValue(0).IsRequired();
+        b.HasOne<Patient>()
+            .WithMany()
+            .HasForeignKey(x => x.PatientId)
+            .OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(x => new { x.Phone, x.Email, x.CreatedAt });
+    }
+}
+
 internal sealed class MedicalSupplyConfiguration : IEntityTypeConfiguration<MedicalSupply>
 {
     public void Configure(EntityTypeBuilder<MedicalSupply> b)
