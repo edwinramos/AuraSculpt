@@ -57,13 +57,20 @@ public sealed class EmailOtpService(
             throw new ValidationException("Espera un momento antes de solicitar otro código.");
 
         var matches = await PatientOtp.FindByPhoneAsync(db, phone, ct);
+        var emailPatients = await PatientOtp.FindByEmailAsync(db, email, ct);
         Patient patient;
 
         if (matches.Count == 1)
         {
             var existing = matches[0];
-            var existingEmail = PatientOtp.NormalizeEmail(existing.Email);
-            if (!string.IsNullOrEmpty(existingEmail) && existingEmail != email)
+
+            // El correo ya debe estar registrado en el paciente existente.
+            // No se permite cambiarlo a partir del teléfono durante el OTP.
+            if (PatientOtp.NormalizeEmail(existing.Email) != email)
+                throw new ValidationException(
+                    "No se pudo completar el registro. Contacta al consultorio.");
+
+            if (emailPatients.Any(p => p.Id != existing.Id))
                 throw new ValidationException(
                     "No se pudo completar el registro. Contacta al consultorio.");
 
@@ -82,6 +89,11 @@ public sealed class EmailOtpService(
         }
         else
         {
+            // Registro nuevo: el correo se registra en el paciente antes de enviar.
+            if (emailPatients.Count > 0)
+                throw new ValidationException(
+                    "No se pudo completar el registro. Contacta al consultorio.");
+
             var documentId = string.IsNullOrWhiteSpace(command.DocumentId)
                 ? $"REG-{phone}"
                 : command.DocumentId.Trim();
@@ -159,6 +171,16 @@ public sealed class EmailOtpService(
         CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
+
+        // Nunca enviar un OTP a un correo que no esté registrado en el paciente.
+        var registeredEmail = await db.Patients
+            .Where(p => p.Id == patient.Id)
+            .Select(p => p.Email)
+            .FirstOrDefaultAsync(ct);
+
+        if (PatientOtp.NormalizeEmail(registeredEmail) != email)
+            throw new ValidationException(
+                "No se pudo enviar el código. Contacta al consultorio.");
 
         var previous = await db.EmailOtps
             .Where(o => o.PatientId == patient.Id

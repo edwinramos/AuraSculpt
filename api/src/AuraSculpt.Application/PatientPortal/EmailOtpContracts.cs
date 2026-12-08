@@ -109,9 +109,21 @@ public static class PatientOtp
         CancellationToken ct)
     {
         var normalized = PatientPhone.Normalize(phone);
-        var patients = await db.Patients.AsNoTracking().ToListAsync(ct);
+        var patients = await db.Patients.ToListAsync(ct);
         return patients
             .Where(p => normalized == PatientPhone.Normalize(p.WhatsAppPhone))
+            .ToList();
+    }
+
+    public static async Task<List<Patient>> FindByEmailAsync(
+        IAppDbContext db,
+        string email,
+        CancellationToken ct)
+    {
+        var normalized = NormalizeEmail(email);
+        var patients = await db.Patients.ToListAsync(ct);
+        return patients
+            .Where(p => NormalizeEmail(p.Email) == normalized)
             .ToList();
     }
 
