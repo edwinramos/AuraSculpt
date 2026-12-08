@@ -19,6 +19,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<BankAccount> BankAccounts => Set<BankAccount>();
     public DbSet<ClinicCabin> Cabins => Set<ClinicCabin>();
     public DbSet<Patient> Patients => Set<Patient>();
+    public DbSet<EmailOtp> EmailOtps => Set<EmailOtp>();
     public DbSet<Appointment> Appointments => Set<Appointment>();
     public DbSet<AppointmentVoucher> AppointmentVouchers => Set<AppointmentVoucher>();
     public DbSet<AppointmentSupplyUsage> AppointmentSupplyUsages => Set<AppointmentSupplyUsage>();

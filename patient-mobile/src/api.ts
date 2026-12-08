@@ -21,6 +21,11 @@ export interface PatientSession {
   patient: PatientProfile;
 }
 
+export interface OtpChallenge {
+  expiresAt: string;
+  maskedEmail: string;
+}
+
 export interface PatientAppointment {
   id: string;
   code: string;
@@ -117,19 +122,24 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  login: (phone: string) => request<PatientSession>('/patient-portal/auth/login', {
-    method: 'POST', body: JSON.stringify({ phone }),
-  }),
-  register: (payload: {
+  requestLoginOtp: (phone: string, email: string) =>
+    request<OtpChallenge>('/patient-portal/auth/login/otp/request', {
+      method: 'POST', body: JSON.stringify({ phone, email }),
+    }),
+  requestRegistrationOtp: (payload: {
     fullName: string;
     phone: string;
     documentId?: string;
-    email?: string;
+    email: string;
     acceptedPrivacyLaw17213: boolean;
     allowsSocialMediaPhotos?: boolean;
-  }) => request<PatientSession>('/patient-portal/auth/register', {
+  }) => request<OtpChallenge>('/patient-portal/auth/register/otp/request', {
     method: 'POST', body: JSON.stringify(payload),
   }),
+  verifyOtp: (phone: string, email: string, code: string) =>
+    request<PatientSession>('/patient-portal/auth/otp/verify', {
+      method: 'POST', body: JSON.stringify({ phone, email, code }),
+    }),
   me: () => request<PatientProfile>('/patient-portal/me'),
   appointments: () => request<PatientAppointment[]>('/patient-portal/appointments'),
   treatments: () => request<PatientTreatment[]>('/patient-portal/treatments'),

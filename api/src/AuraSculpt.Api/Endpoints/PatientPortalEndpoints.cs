@@ -13,7 +13,15 @@ namespace AuraSculpt.Api.Endpoints;
 /// </summary>
 public static class PatientPortalEndpoints
 {
-    public sealed record LoginRequest(string Phone);
+    public sealed record LoginOtpRequest(string Phone, string Email);
+    public sealed record RegisterOtpRequest(
+        string FullName,
+        string Phone,
+        string? DocumentId,
+        string Email,
+        bool AcceptedPrivacyLaw17213,
+        bool AllowsSocialMediaPhotos);
+    public sealed record VerifyOtpRequest(string Phone, string Email, string Code);
 
     private static async Task<VoucherUpload?> ReadVoucher(IFormFile? file, CancellationToken ct)
     {
@@ -27,26 +35,30 @@ public static class PatientPortalEndpoints
     {
         var group = routes.MapGroup("/patient-portal").WithTags("PatientPortal");
 
-        // acceso público: intercambia un número de teléfono registrado por una sesión firmada
-        group.MapPost("/auth/login", async (LoginRequest req, ISender sender, CancellationToken ct) =>
-            Results.Ok(await sender.Send(new PatientLoginCommand(req.Phone), ct)))
-            .AllowAnonymous();
+        // Acceso por correo: se solicita un código y solo se emite sesión tras verificarlo.
+        group.MapPost("/auth/login/otp/request", async (
+            LoginOtpRequest req, ISender sender, CancellationToken ct) =>
+            Results.Ok(await sender.Send(new RequestLoginOtpCommand(req.Phone, req.Email), ct)))
+            .AllowAnonymous()
+            .DisableAntiforgery();
 
-        // registro del paciente (nuevo o actualización de datos básicos)
-        group.MapPost("/auth/register", async (PatientRegistrationRequest req, ISender sender, CancellationToken ct) =>
-        {
-            var command = new RegisterPatientCommand(
+        group.MapPost("/auth/register/otp/request", async (
+            RegisterOtpRequest req, ISender sender, CancellationToken ct) =>
+            Results.Ok(await sender.Send(new RequestRegistrationOtpCommand(
                 req.FullName,
-                PatientPhone.Normalize(req.Phone),
+                req.Phone,
                 req.DocumentId,
                 req.Email,
                 req.AcceptedPrivacyLaw17213,
-                req.AllowsSocialMediaPhotos);
-            var session = await sender.Send(command, ct);
-            return Results.Ok(session);
-        })
-        .AllowAnonymous()
-        .DisableAntiforgery();
+                req.AllowsSocialMediaPhotos), ct)))
+            .AllowAnonymous()
+            .DisableAntiforgery();
+
+        group.MapPost("/auth/otp/verify", async (
+            VerifyOtpRequest req, ISender sender, CancellationToken ct) =>
+            Results.Ok(await sender.Send(new VerifyOtpCommand(req.Phone, req.Email, req.Code), ct)))
+            .AllowAnonymous()
+            .DisableAntiforgery();
 
         group.MapGet("/me", async (HttpContext ctx, ISender sender, CancellationToken ct) =>
         {

@@ -24,6 +24,23 @@ public static class DependencyInjection
         services.AddScoped<AuthService>();
         services.AddSingleton<IPatientTokenService, PatientTokenService>();
 
+        var otpPepper = config["PatientPortal:Otp:Pepper"]
+            ?? throw new InvalidOperationException("Falta PatientPortal:Otp:Pepper (mínimo 32 caracteres).");
+        if (otpPepper.Length < 32)
+            throw new InvalidOperationException("PatientPortal:Otp:Pepper debe tener al menos 32 caracteres.");
+
+        services.AddSingleton(new OtpOptions
+        {
+            Pepper = otpPepper,
+            LifetimeMinutes = config.GetValue("PatientPortal:Otp:LifetimeMinutes", 5),
+            MaxAttempts = config.GetValue("PatientPortal:Otp:MaxAttempts", 5),
+            ResendCooldownSeconds = config.GetValue("PatientPortal:Otp:ResendCooldownSeconds", 60),
+            MaxSendPerHour = config.GetValue("PatientPortal:Otp:MaxSendPerHour", 5),
+        });
+
+        services.AddHttpClient<IEmailSender, ResendEmailSender>();
+        services.AddScoped<EmailOtpService>();
+
         // Tasa DOP -> USD configurable por entorno (section: Financial:FX, default 60.0).
         // Lee el valor sin depender de extensiones de configuración: busca la clave
         // directamente en el proveedor activo (JSON o variables de entorno).

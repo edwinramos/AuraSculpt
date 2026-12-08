@@ -438,6 +438,68 @@ namespace AuraSculpt.Infrastructure.Persistence.Migrations
                     b.ToTable("medical_supplies", (string)null);
                 });
 
+            modelBuilder.Entity("AuraSculpt.Domain.Patients.EmailOtp", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CodeHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("code_hash");
+
+                    b.Property<DateTimeOffset?>("ConsumedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("consumed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
+                        .HasColumnName("email");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<int>("FailedAttempts")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("failed_attempts");
+
+                    b.Property<Guid>("PatientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("patient_id");
+
+                    b.Property<string>("Phone")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("phone");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_email_otps");
+
+                    b.HasIndex("PatientId")
+                        .HasDatabaseName("ix_email_otps_patient_id");
+
+                    b.HasIndex("Phone", "Email", "CreatedAt")
+                        .HasDatabaseName("ix_email_otps_phone_email_created_at");
+
+                    b.ToTable("email_otps", (string)null);
+                });
+
             modelBuilder.Entity("AuraSculpt.Domain.Patients.Patient", b =>
                 {
                     b.Property<Guid>("Id")
@@ -807,6 +869,16 @@ namespace AuraSculpt.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_appointment_supply_usages_appointments_appointment_id");
+                });
+
+            modelBuilder.Entity("AuraSculpt.Domain.Patients.EmailOtp", b =>
+                {
+                    b.HasOne("AuraSculpt.Domain.Patients.Patient", null)
+                        .WithMany()
+                        .HasForeignKey("PatientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_email_otps_patients_patient_id");
                 });
 
             modelBuilder.Entity("AuraSculpt.Domain.Purchases.SupplierPurchaseItem", b =>

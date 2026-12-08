@@ -116,8 +116,9 @@ App React 19 + TypeScript + Vite diseñada para móvil (en tablet/desktop se cen
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| `POST` | `/api/patient-portal/auth/login` | Login por teléfono (público) |
-| `POST` | `/api/patient-portal/auth/register` | Registro de paciente nuevo (público) |
+| `POST` | `/api/patient-portal/auth/login/otp/request` | Solicita un código OTP de 6 dígitos al correo del paciente (público) |
+| `POST` | `/api/patient-portal/auth/register/otp/request` | Registra/actualiza al paciente y solicita su código OTP (público) |
+| `POST` | `/api/patient-portal/auth/otp/verify` | Verifica el código y emite la sesión del portal (público) |
 | `GET` | `/api/patient-portal/me` | Perfil del paciente autenticado |
 | `GET` | `/api/patient-portal/appointments` | Citas del paciente autenticado |
 | `GET` | `/api/patient-portal/treatments` | Catálogo activo de procedimientos (público) |
@@ -128,11 +129,14 @@ App React 19 + TypeScript + Vite diseñada para móvil (en tablet/desktop se cen
 | `GET` | `/api/patient-portal/appointments/{id}/voucher` | Descargar comprobante propio |
 | `GET` | `/api/appointments/{id}/voucher` | Descargar comprobante desde la app clínica |
 
+La verificación OTP es por **correo** mediante Resend. El código se guarda hasheado (HMAC-SHA256 con `PatientPortal:Otp:Pepper`), expira en 5 minutos, se limita a 5 intentos y 5 envíos/hora por teléfono/correo, y la respuesta no revela si un correo existe. En local, `Resend:DevLogOtp=true` imprime el código en los logs del API; en producción configura `Resend:ApiKey`, `Resend:From` (dominio verificado en Resend) y `PatientPortal:Otp:Pepper` (32+ caracteres) y **deja de usar `DevLogOtp`**.
+
 ---
 
 ## Checklist Previo a Producción
 
 - Cambiar `JWT_SECRET`, `PATIENT_PORTAL_TOKEN_SECRET` y `POSTGRES_PASSWORD` por secretos seguros.
 - Restringir `POST /api/auth/register` a `ClinicAdmin` (actualmente abierto para facilitar pruebas/demo) y reemplazar la contraseña semilla `admin123`.
-- Agregar verificación OTP (WhatsApp/SMS) al login del portal de pacientes.
+- Evaluar OTP por WhatsApp/SMS para casos donde el correo no esté disponible (el flujo por correo ya está implementado).
+- Configurar en producción `Resend:ApiKey`, `Resend:From`, `PatientPortal:Otp:Pepper` (32+ caracteres) y desactivar `Resend:DevLogOtp`; el OTP por correo ya está implementado en el portal.
 - Restringir orígenes CORS en `Program.cs` al dominio real de producción y migrar vouchers de `bytea` a Object Storage si el volumen de imágenes crece.
