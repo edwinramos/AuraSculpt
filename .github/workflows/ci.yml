@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [ main, master ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend tests (.NET 10)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: test-db-password-123
+          POSTGRES_DB: aurasculpt_tests
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore
+        run: dotnet restore AuraSculpt.slnx
+
+      - name: Build
+        run: dotnet build AuraSculpt.slnx --configuration Release --no-restore
+
+      - name: Domain tests
+        run: >
+          dotnet test tests/AuraSculpt.Domain.Tests/AuraSculpt.Domain.Tests.csproj
+          --configuration Release
+          --logger "trx;LogFileName=domain.trx"
+          --collect:"XPlat Code Coverage"
+          --results-directory TestResults
+
+      - name: API integration tests
+        env:
+          TEST_DATABASE_CONNECTION: Host=localhost;Port=5432;Database=aurasculpt_tests;Username=postgres;Password=***
+        run: >
+          dotnet test tests/AuraSculpt.Api.Tests/AuraSculpt.Api.Tests.csproj
+          --configuration Release
+          --logger "trx;LogFileName=api.trx"
+          --collect:"XPlat Code Coverage"
+          --results-directory TestResults
+
+      - name: Upload test results and coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-results
+          path: TestResults
+          if-no-files-found: warn
+
+  frontends:
+    name: Frontends build (React/Vite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            clinic-web/package-lock.json
+            patient-mobile/package-lock.json
+
+      - name: Build clinic-web
+        working-directory: clinic-web
+        run: npm ci && npm run build
+
+      - name: Build patient-mobile
+        working-directory: patient-mobile
+        run: npm ci && npm run build

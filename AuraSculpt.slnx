@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/api/" />
+  <Folder Name="/api/src/">
+    <Project Path="api/src/AuraSculpt.Api/AuraSculpt.Api.csproj" />
+    <Project Path="api/src/AuraSculpt.Application/AuraSculpt.Application.csproj" />
+    <Project Path="api/src/AuraSculpt.Domain/AuraSculpt.Domain.csproj" />
+    <Project Path="api/src/AuraSculpt.Infrastructure/AuraSculpt.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/AuraSculpt.Api.Tests/AuraSculpt.Api.Tests.csproj" />
+    <Project Path="tests/AuraSculpt.Domain.Tests/AuraSculpt.Domain.Tests.csproj" />
+  </Folder>
+</Solution>
