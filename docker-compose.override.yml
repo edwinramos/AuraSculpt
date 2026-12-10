@@ -1,0 +1,28 @@
+# Override de desarrollo local. Docker Compose lo carga automáticamente con
+# `docker compose up`. No usar esta combinación en producción: corre en
+# Development, expone puertos y usa el seed de administrador de pruebas.
+
+services:
+  db:
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+
+  migrate:
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+
+  api:
+    ports:
+      - "${API_PORT:-5080}:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Cors__Origins__0: http://localhost:5173
+      Cors__Origins__1: http://localhost:8081
+
+  web:
+    ports:
+      - "${WEB_PORT:-5173}:80"
+
+  patient-web:
+    ports:
+      - "${PATIENT_WEB_PORT:-8081}:80"

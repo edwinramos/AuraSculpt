@@ -1,5 +1,22 @@
 name: aurasculpt
 
+# Base de producción: sin puertos publicados para db/api/web.
+# El borde TLS se añade con docker-compose.prod.yml (Caddy).
+# Para desarrollo local se usa docker-compose.override.yml (Development + puertos).
+
+x-api-environment: &api-environment
+  ASPNETCORE_ENVIRONMENT: Production
+  ConnectionStrings__Postgres: Host=db;Port=5432;Database=${POSTGRES_DB:-aurasculpt};Username=${POSTGRES_USER:-aurasculpt};Password=${POSTGRES_PASSWORD:-aurasculpt_dev}
+  Jwt__Secret: ${JWT_SECRET:-aurasculpt-clinic-jwt-dev-secret-key-min-32-chars}
+  Jwt__ExpiryMinutes: ${JWT_EXPIRY_MINUTES:-480}
+  PatientPortal__TokenSecret: ${PATIENT_PORTAL_TOKEN_SECRET:-aurasculpt-dev-secret-cambiar-en-produccion}
+  PatientPortal__Otp__Pepper: ${PATIENT_PORTAL_OTP_PEPPER:-dev-only-otp-pepper-0123456789abcdef}
+  Resend__ApiKey: ${RESEND_API_KEY:-}
+  Resend__From: ${RESEND_FROM:-}
+  Cors__Origins__0: ${CORS_APP_ORIGIN:-http://localhost:5173}
+  Cors__Origins__1: ${CORS_PORTAL_ORIGIN:-http://localhost:8081}
+  Bootstrap__Token: ${BOOTSTRAP_TOKEN:-}
+
 services:
   db:
     image: postgres:17-alpine
@@ -9,8 +26,6 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-aurasculpt}
       POSTGRES_USER: ${POSTGRES_USER:-aurasculpt}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aurasculpt_dev}
-    ports:
-      - "${POSTGRES_PORT:-5433}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -19,29 +34,30 @@ services:
       timeout: 3s
       retries: 10
 
+  migrate:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    container_name: aurasculpt-migrate
+    command: ["dotnet", "AuraSculpt.Api.dll", "--migrate"]
+    environment: *api-environment
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
   api:
     build:
       context: .
       dockerfile: api/Dockerfile
     container_name: aurasculpt-api
     restart: unless-stopped
+    environment: *api-environment
     depends_on:
+      migrate:
+        condition: service_completed_successfully
       db:
         condition: service_healthy
-    environment:
-      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
-      ConnectionStrings__Postgres: Host=db;Port=5432;Database=${POSTGRES_DB:-aurasculpt};Username=${POSTGRES_USER:-aurasculpt};Password=${POSTGRES_PASSWORD:-aurasculpt_dev}
-      Cors__Origins__0: http://localhost:5173
-      Cors__Origins__1: http://localhost:8081
-      PatientPortal__TokenSecret: ${PATIENT_PORTAL_TOKEN_SECRET:-aurasculpt-dev-secret-cambiar-en-produccion}
-      # En producción, sobrescribe con un valor aleatorio de 32+ caracteres.
-      PatientPortal__Otp__Pepper: ${PATIENT_PORTAL_OTP_PEPPER:-dev-only-otp-pepper-0123456789abcdef}
-      Jwt__Secret: ${JWT_SECRET:-aurasculpt-clinic-jwt-dev-secret-key-min-32-chars}
-      Jwt__ExpiryMinutes: ${JWT_EXPIRY_MINUTES:-480}
-      Resend__ApiKey: ${RESEND_API_KEY:-}
-      Resend__From: ${RESEND_FROM:-}
-    ports:
-      - "${API_PORT:-5080}:8080"
 
   web:
     build:
@@ -51,8 +67,6 @@ services:
     restart: unless-stopped
     depends_on:
       - api
-    ports:
-      - "${WEB_PORT:-5173}:80"
 
   patient-web:
     build:
@@ -62,8 +76,8 @@ services:
     restart: unless-stopped
     depends_on:
       - api
-    ports:
-      - "${PATIENT_WEB_PORT:-8081}:80"
 
 volumes:
   pgdata:
+  caddy_data:
+  caddy_config:

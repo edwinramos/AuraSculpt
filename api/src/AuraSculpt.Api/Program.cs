@@ -1,10 +1,13 @@
 using System.Text;
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
 using AuraSculpt.Api.Endpoints;
 using AuraSculpt.Api.Infrastructure;
 using AuraSculpt.Domain.Users;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
 using AuraSculpt.Application;
 using AuraSculpt.Infrastructure;
@@ -12,6 +15,11 @@ using AuraSculpt.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
+
+if (!builder.Environment.IsDevelopment())
+{
+    ProductionConfigurationValidator.Validate(builder.Configuration);
+}
 
 // JWT Authentication para personal del consultorio + esquema del portal del paciente
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -64,34 +72,75 @@ builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ValidationExceptionHandler>();
 
-// Esquema de portal del paciente registrado arriba junto a JwtBearer
+// CORS: orígenes explícitos desde configuración. La API usa JWT en el header,
+// no cookies, por lo que no necesita AllowCredentials.
+var allowedOrigins = builder.Configuration
+    .GetSection("Cors:Origins")
+    .Get<string[]>()?
+    .Where(o => !string.IsNullOrWhiteSpace(o))
+    .Select(o => o.Trim())
+    .Distinct(StringComparer.OrdinalIgnoreCase)
+    .ToArray() ?? [];
 
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
-    .SetIsOriginAllowed(_ => true)
+    .WithOrigins(allowedOrigins)
     .AllowAnyHeader()
-    .AllowAnyMethod()
-    .AllowCredentials()));
+    .AllowAnyMethod()));
+
+// Límites por IP para login, registro, bootstrap y OTP del paciente.
+// El límite global es una red de seguridad para todo el API.
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+    static RateLimitPartition<string> PartitionByIp(HttpContext context, int permitLimit, TimeSpan window) =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = permitLimit,
+                Window = window,
+                QueueLimit = 0
+            });
+
+    options.AddPolicy("login", context => PartitionByIp(context, 5, TimeSpan.FromMinutes(1)));
+    options.AddPolicy("register", context => PartitionByIp(context, 10, TimeSpan.FromMinutes(1)));
+    options.AddPolicy("bootstrap", context => PartitionByIp(context, 10, TimeSpan.FromHours(1)));
+    options.AddPolicy("otp", context => PartitionByIp(context, 10, TimeSpan.FromMinutes(15)));
+
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 300,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+});
 
 builder.Services.AddHealthChecks()
     .AddDbContextCheck<AppDbContext>("postgres");
 
 var app = builder.Build();
 
-app.UseExceptionHandler();
-app.UseAuthentication();
-app.UseAuthorization();
-app.UseCors();
+// Modo mantenimiento: aplica migraciones y sale. Lo usa el servicio migrate de compose.
+if (args.Contains("--migrate"))
+{
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    await db.Database.MigrateAsync();
+    return;
+}
 
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
-
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     await db.Database.MigrateAsync();
     await AppDbSeeder.SeedAsync(db);
 
-    // Seeder de usuario admin por defecto
+    // Seeder de usuario admin por defecto: SOLO en Development.
     var userCount = await db.Users.CountAsync();
     if (userCount == 0)
     {
@@ -109,12 +158,40 @@ if (app.Environment.IsDevelopment())
     }
 }
 
+if (!app.Environment.IsDevelopment())
+{
+    // La API debe quedarse detrás del proxy TLS (Caddy). Confía en un solo salto:
+    // X-Forwarded-* lo inyecta Caddy. No expongas la API directamente a Internet.
+    var forwardedOptions = new ForwardedHeadersOptions
+    {
+        ForwardedHeaders = ForwardedHeaders.XForwardedFor
+            | ForwardedHeaders.XForwardedProto
+            | ForwardedHeaders.XForwardedHost
+    };
+    forwardedOptions.KnownIPNetworks.Clear();
+    forwardedOptions.KnownProxies.Clear();
+
+    app.UseForwardedHeaders(forwardedOptions);
+    app.UseHsts();
+    app.UseHttpsRedirection();
+}
+
+app.UseExceptionHandler();
+app.UseRateLimiter();
+app.UseCors();
+app.UseAuthentication();
+app.UseAuthorization();
+
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();
+}
+
 app.MapHealthChecks("/health");
 app.MapGet("/", () => Results.Ok(new
 {
     name = "AuraSculpt Clinical Suite API",
-    version = "0.1.0",
-    specialist = "Dr. Milton Herrera",
+    version = "0.2.0",
     modules = new[] { "Treatments", "BankAccounts", "Appointments", "Inventory", "Purchases", "Finance" }
 }));
 

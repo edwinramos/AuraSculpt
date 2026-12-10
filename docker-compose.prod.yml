@@ -1,0 +1,25 @@
+# Borde TLS para producción. Se usa con:
+# docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# Requiere APP_DOMAIN y PORTAL_DOMAIN apuntando a este servidor (DNS + puertos
+# 80/443 abiertos). Caddy obtiene y renueva los certificados automáticamente.
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: aurasculpt-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      ACME_EMAIL: ${ACME_EMAIL:-admin@example.com}
+      APP_DOMAIN: ${APP_DOMAIN:-app.example.com}
+      PORTAL_DOMAIN: ${PORTAL_DOMAIN:-portal.example.com}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+      - patient-web

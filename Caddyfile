@@ -1,0 +1,29 @@
+{
+	email {$ACME_EMAIL}
+}
+
+app.{$APP_DOMAIN} {
+	encode gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	}
+	handle /api* {
+		reverse_proxy api:8080
+	}
+	handle {
+		reverse_proxy web:80
+	}
+}
+
+portal.{$PORTAL_DOMAIN} {
+	encode gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	}
+	handle /api* {
+		reverse_proxy api:8080
+	}
+	handle {
+		reverse_proxy patient-web:80
+	}
+}

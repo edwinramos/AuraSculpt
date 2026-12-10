@@ -25,30 +25,40 @@ AuraSculpt/
 │   ├── nginx.conf
 │   └── src/
 ├── prototypes/                    # Paquetes de diseño de referencia (.zip)
-├── docker-compose.yml             # Orquestador Docker completo (db + api + web + patient-web)
+├── docker-compose.yml             # Base de producción (db + migrate + api + web + patient-web)
+├── docker-compose.override.yml    # Desarrollo local (Development + puertos)
+├── docker-compose.prod.yml        # Borde TLS Caddy para producción
+├── Caddyfile                      # TLS/HSTS/redirección para producción
 └── .env.example                   # Plantilla de variables de entorno
 ```
 
 ---
 
-## 1. Levantar todo en Docker (Recomendado)
+## 1. Levantar todo en Docker
 
+**Desarrollo local** (auto-carga `docker-compose.override.yml`: Development, migraciones/seed y puertos):
 ```powershell
 cd D:\Projects\AuraSculpt
 docker compose up -d --build
 ```
 
-Servicios levantados automáticamente:
+**Producción** (sin puertos de api/db en el host; Caddy termina TLS y aplica HSTS):
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+```
+Requiere `.env` con secretos reales y dominios; ver el apartado 5.
+
+Servicios en local:
 
 | Servicio | Contenedor | URL Local | Descripción |
 |---|---|---|---|
-| **Base de datos** | `aurasculpt-db` | `localhost:5432` | PostgreSQL 17 (`aurasculpt` / `aurasculpt_dev`) |
-| **API .NET 10** | `aurasculpt-api` | `http://localhost:5080` | Minimal API + Swagger/OpenAPI + Migraciones automáticas |
-| **App Clínica** | `aurasculpt-web` | `http://localhost:5173` | Panel operativo del consultorio (Nginx + proxy `/api/`) |
-| **Portal Paciente** | `aurasculpt-patient-web` | `http://localhost:8081` | App web móvil para reservas y comprobantes (Nginx + proxy `/api/`) |
+| **Base de datos** | `aurasculpt-db` | `localhost:5433` | PostgreSQL 17 (`aurasculpt` / `aurasculpt_dev`) |
+| **API .NET 10** | `aurasculpt-api` | `http://localhost:5080` | Minimal API; OpenAPI solo en Development |
+| **App Clínica** | `aurasculpt-web` | `http://localhost:5173` | Panel operativo (Nginx + proxy `/api/`) |
+| **Portal Paciente** | `aurasculpt-patient-web` | `http://localhost:8081` | App web móvil (Nginx + proxy `/api/`) |
 
-- **Health Check API**: `http://localhost:5080/health`
-- **OpenAPI JSON (Development)**: `http://localhost:5080/openapi/v1.json`
+- **Health Check API:** `http://localhost:5080/health`
+- **OpenAPI JSON (solo Development):** `http://localhost:5080/openapi/v1.json` (en producción devuelve 404)
 
 ### Variables de entorno relevantes (`docker-compose.yml` / `.env`)
 
@@ -83,10 +93,10 @@ npm run dev
 Todos los endpoints del consultorio (`/api/*`) están protegidos mediante **JWT Bearer** y políticas por rol (`ClinicAdmin`, `ClinicStaff`).
 
 - **Roles soportados:** `Admin`, `Medico`, `Recepcionista`, `Contador`.
-- **Credenciales Admin iniciales (seeder en `Development`):**
-  - **Cédula / Usuario:** `000-0000000-0`
-  - **Contraseña:** `admin123`
-- **Gestión de personal:** Desde el módulo **Usuarios y Roles** (`UsersView`) un usuario `Admin` puede crear cuentas del consultorio (`/api/auth/register`) y activar/desactivar accesos (`/api/auth/users/{id}/toggle-active`).
+- **Desarrollo:** el seeder crea el Admin inicial `000-0000000-0` / `admin123` solo con `ASPNETCORE_ENVIRONMENT=Development`.
+- **Producción:** no hay seed. El primer Admin se crea con `POST /api/auth/bootstrap` (requiere `Bootstrap__Token` y cero usuarios); una vez creado, el endpoint devuelve 409.
+- **Gestión de personal:** `/api/auth/register` exige rol `Admin` (antes era público y permitía crear un Admin anónimo). Desde **Usuarios y Roles** (`UsersView`) un Admin crea cuentas y activa/desactiva accesos (`/api/auth/users/{id}/toggle-active`).
+- **Contraseñas:** mínimo 10 caracteres para usuarios nuevos y bootstrap.
 
 ### Módulos de `clinic-web`
 
@@ -133,10 +143,46 @@ La verificación OTP es por **correo** mediante Resend. El código se guarda has
 
 ---
 
-## Checklist Previo a Producción
+## 5. Despliegue en producción (resumen)
 
-- Cambiar `JWT_SECRET`, `PATIENT_PORTAL_TOKEN_SECRET` y `POSTGRES_PASSWORD` por secretos seguros.
-- Restringir `POST /api/auth/register` a `ClinicAdmin` (actualmente abierto para facilitar pruebas/demo) y reemplazar la contraseña semilla `admin123`.
-- Evaluar OTP por WhatsApp/SMS para casos donde el correo no esté disponible (el flujo por correo ya está implementado).
-- Configurar en producción `Resend:ApiKey`, `Resend:From`, `PatientPortal:Otp:Pepper` (32+ caracteres) y desactivar `Resend:DevLogOtp`; el OTP por correo ya está implementado en el portal.
-- Restringir orígenes CORS en `Program.cs` al dominio real de producción y migrar vouchers de `bytea` a Object Storage si el volumen de imágenes crece.
+Requisitos: dominio DNS apuntando al servidor, puertos 80/443 abiertos y un `.env` con secretos reales. La API y la base de datos no publican puertos al host; Caddy termina TLS y hace proxy de `/api` a la API y del resto a `web`/`patient-web`.
+
+1. Copia `.env.example` a `.env` y define: `POSTGRES_PASSWORD`, `JWT_SECRET`, `PATIENT_PORTAL_TOKEN_SECRET`, `PATIENT_PORTAL_OTP_PEPPER`, `BOOTSTRAP_TOKEN`, `RESEND_API_KEY`, `RESEND_FROM`, `CORS_APP_ORIGIN`, `CORS_PORTAL_ORIGIN`, `APP_DOMAIN`, `PORTAL_DOMAIN` y `ACME_EMAIL`.
+2. Genera secretos con `openssl rand -base64 48` y guárdalos en un gestor de contraseñas.
+3. Levanta la pila:
+   ```powershell
+   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+   ```
+4. Crea el primer Admin (solo si la tabla de usuarios está vacía). Evita dejar la contraseña en el historial de la shell:
+   ```powershell
+   curl -X POST https://app.tu-dominio.com/api/auth/bootstrap `
+     -H "Content-Type: application/json" `
+     -H "X-Bootstrap-Token: $env:BOOTSTRAP_TOKEN" `
+     -d "{\"documentId\":\"...\",\"fullName\":\"...\",\"email\":\"...\",\"password\":\"...\"}"
+   ```
+5. Una vez creado, vacía y rota `BOOTSTRAP_TOKEN` en `.env` y vuelve a levantar la pila.
+6. Verifica: `https://app.tu-dominio.com/health` y que `https://app.tu-dominio.com/openapi/v1.json` devuelva 404.
+
+Notas:
+- El servicio `migrate` aplica migraciones antes de arrancar `api`; no hay migraciones automáticas en producción.
+- La API valida secretos al arrancar y falla si quedan valores de desarrollo, CORS localhost, Resend vacío o `DevLogOtp=true`.
+- Añade backups externos de `pgdata`, monitoreo y alertas; no están incluidos en este compose.
+- `AppDbSeeder` incluye datos de ejemplo con nombres/teléfonos/cuentas; no lo uses con datos reales y revisa antes de hacer público el repo.
+
+---
+
+## Checklist de producción (estado)
+
+Implementado:
+- [x] `/api/auth/register` restringido a `ClinicAdmin`; bootstrap de primer Admin con token y sin usuarios previos; contraseñas de 10+ caracteres.
+- [x] Compose de producción en `Production`, sin seed, sin OpenAPI y migraciones en un servicio `migrate` separado.
+- [x] Validación al arrancar que rechaza secretos de desarrollo, CORS localhost, Resend vacío y `DevLogOtp=true`.
+- [x] CORS con orígenes explícitos (sin wildcard ni credenciales), rate limiting por IP en login/registro/bootstrap/OTP y límite global.
+- [x] TLS/HSTS/redirección en el borde Caddy; API sin puerto publicado y confía en `X-Forwarded-*` desde Caddy.
+
+Pendiente antes de una venta formal:
+- [ ] Repo privado + licencia y revisión de los datos sensibles del seeder.
+- [ ] Proyecto de pruebas automatizadas + CI (hoy hay 0 tests).
+- [ ] Backups automáticos con prueba de restauración y monitoreo/alertas.
+- [ ] Política de privacidad, consentimientos (Ley 172-13), contratos y encargados.
+- [ ] Evaluar OTP por WhatsApp/SMS y migrar vouchers de `bytea` a Object Storage si crece el volumen.

@@ -47,6 +47,9 @@ public class AuthService(
         UserRole role,
         CancellationToken ct = default)
     {
+        if (string.IsNullOrWhiteSpace(password) || password.Length < 10)
+            throw new InvalidOperationException("La contraseña debe tener al menos 10 caracteres.");
+
         var normalized = documentId.Trim().ToLower();
         var existing = await db.Users.FirstOrDefaultAsync(u => u.DocumentId.ToLower() == normalized, ct);
         if (existing is not null)
@@ -66,6 +69,11 @@ public class AuthService(
         await db.SaveChangesAsync(ct);
 
         return CreateSession(user);
+    }
+
+    public async Task<bool> AnyUsersAsync(CancellationToken ct = default)
+    {
+        return await db.Users.AnyAsync(ct);
     }
 
     public async Task<UserDto?> GetByIdAsync(Guid userId, CancellationToken ct = default)
