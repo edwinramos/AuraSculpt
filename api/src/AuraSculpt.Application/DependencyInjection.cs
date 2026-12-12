@@ -1,4 +1,5 @@
 using AuraSculpt.Application.Common;
+using AuraSculpt.Application.Invoicing;
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -17,6 +18,14 @@ public static class DependencyInjection
         });
         services.AddValidatorsFromAssembly(assembly, includeInternalTypes: true);
         services.AddSingleton<BusinessMetrics>();
+
+        // Invoicing
+        services.AddScoped<IDgiiConfigService, InvoicingService>();
+        services.AddScoped<INcfSequenceService, InvoicingService>();
+        services.AddScoped<IDgiiSubmissionService, InvoicingService>();
+        services.AddScoped<EcfXmlGenerator>();
+        services.AddScoped<IDgiiClient, MockDgiiClient>();
+        services.AddScoped<IInvoicePdfGenerator, InvoicePdfGenerator>();
 
         return services;
     }

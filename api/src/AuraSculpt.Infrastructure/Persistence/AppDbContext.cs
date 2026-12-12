@@ -2,6 +2,7 @@ using AuraSculpt.Application.Abstractions;
 using AuraSculpt.Domain.Appointments;
 using AuraSculpt.Domain.BankAccounts;
 using AuraSculpt.Domain.Cabins;
+using AuraSculpt.Domain.Invoicing;
 using AuraSculpt.Domain.Inventory;
 using AuraSculpt.Domain.Patients;
 using AuraSculpt.Domain.Purchases;
@@ -28,6 +29,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<SupplierPurchaseItem> SupplierPurchaseItems => Set<SupplierPurchaseItem>();
     public DbSet<User> Users => Set<User>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
+    public DbSet<DgiiConfig> DgiiConfigs => Set<DgiiConfig>();
+    public DbSet<NcfSequence> NcfSequences => Set<NcfSequence>();
+    public DbSet<DgiiSubmission> DgiiSubmissions => Set<DgiiSubmission>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

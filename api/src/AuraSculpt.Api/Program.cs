@@ -230,6 +230,7 @@ api.MapInventoryEndpoints();
 api.MapPurchaseEndpoints();
 api.MapFinanceEndpoints();
 api.MapPatientPortalEndpoints();
+api.MapInvoicingEndpoints();
 
 app.Run();
 

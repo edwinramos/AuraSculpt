@@ -218,6 +218,68 @@ export interface UserSession {
   user: UserDto;
 }
 
+export type DgiiEnvironment = 'Certification' | 'Production';
+export type DgiiStatus = 'Pending' | 'Sent' | 'Acknowledged' | 'Rejected' | 'Cancelled';
+export type NcfType = 'CreditoFiscal' | 'Consumo' | 'Servicios' | 'ServiciosExento' | 'Mixto' | 'RegimenEspecial' | 'NotaCredito' | 'NotaDebito' | 'Anulacion' | 'Sustitucion' | 'Exportacion';
+
+export interface DgiiConfigDto {
+  rnc: string;
+  razonSocial: string;
+  nombreComercial: string;
+  environment: DgiiEnvironment;
+  webhookUrl: string | null;
+  isActive: boolean;
+}
+
+export interface CreateDgiiConfigRequest {
+  rnc: string;
+  razonSocial: string;
+  nombreComercial: string;
+  apiKey: string;
+  apiSecret: string;
+  certificatePfx: string;
+  certificatePassword: string;
+  environment: DgiiEnvironment;
+  webhookUrl?: string | null;
+}
+
+export interface NcfSequenceDto {
+  id: string;
+  type: NcfType;
+  current: number;
+  start: number;
+  end: number;
+  expirationDate: string;
+  isActive: boolean;
+}
+
+export interface CreateNcfSequenceRequest {
+  type: NcfType;
+  start: number;
+  end: number;
+  expirationDate: string;
+}
+
+export interface DgiiSubmissionDto {
+  id: string;
+  appointmentId: string;
+  type: NcfType;
+  ncf: string;
+  status: DgiiStatus;
+  trackId: string | null;
+  errorMessage: string | null;
+  retryCount: number;
+  sentAt: string;
+  acknowledgedAt: string | null;
+}
+
+export interface InvoiceGeneratedResult {
+  submissionId: string;
+  ncf: string;
+  xmlSigned: string;
+  pdfBase64: string;
+}
+
 export function getStoredToken(): string | null {
   return localStorage.getItem(TOKEN_STORAGE_KEY);
 }
@@ -431,6 +493,37 @@ export const api = {
     request<SupplierPurchaseDto>(`/purchases/${id}/mark-paid`, { method: 'POST' }),
 
   getDailyLedger: () => request<DailyFinancialLedgerDto>('/finance/daily-ledger'),
+
+  // ── Facturación electrónica DGII (e-CF) ──
+  getDgiiConfig: () => request<DgiiConfigDto | null>('/invoicing/config').catch((e: unknown) => {
+    if (e instanceof Error && e.message.includes('404')) return null;
+    throw e;
+  }),
+  createDgiiConfig: (payload: CreateDgiiConfigRequest) =>
+    request<DgiiConfigDto>('/invoicing/config', { method: 'POST', body: JSON.stringify(payload) }),
+  setDgiiConfigActive: (active: boolean) =>
+    request<void>('/invoicing/config/active', { method: 'PATCH', body: JSON.stringify(active) }),
+
+  getNcfSequences: () => request<NcfSequenceDto[]>('/invoicing/sequences'),
+  createNcfSequence: (payload: CreateNcfSequenceRequest) =>
+    request<NcfSequenceDto>('/invoicing/sequences', { method: 'POST', body: JSON.stringify(payload) }),
+  setNcfSequenceActive: (id: string, active: boolean) =>
+    request<NcfSequenceDto>(`/invoicing/sequences/${id}/active`, { method: 'PATCH', body: JSON.stringify({ active }) }),
+
+  getSubmissions: (appointmentId?: string, status?: string) => {
+    const params = new URLSearchParams();
+    if (appointmentId) params.set('appointmentId', appointmentId);
+    if (status) params.set('status', status);
+    const qs = params.toString();
+    return request<DgiiSubmissionDto[]>(`/invoicing/submissions${qs ? `?${qs}` : ''}`);
+  },
+
+  generateInvoice: (appointmentId: string, type: NcfType) =>
+    request<InvoiceGeneratedResult>('/invoicing/generate', {
+      method: 'POST',
+      body: JSON.stringify({ appointmentId, type }),
+    }),
+  dispatchPending: () => request<{ message: string }>('/invoicing/dispatch', { method: 'POST' }),
 
   login: (documentId: string, password: string) =>
     request<UserSession>('/auth/login', {

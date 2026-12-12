@@ -1,6 +1,7 @@
 using AuraSculpt.Domain.Appointments;
 using AuraSculpt.Domain.BankAccounts;
 using AuraSculpt.Domain.Cabins;
+using AuraSculpt.Domain.Invoicing;
 using AuraSculpt.Domain.Inventory;
 using AuraSculpt.Domain.Patients;
 using AuraSculpt.Domain.Purchases;
@@ -25,6 +26,9 @@ public interface IAppDbContext
     DbSet<SupplierPurchase> SupplierPurchases { get; }
     DbSet<SupplierPurchaseItem> SupplierPurchaseItems { get; }
     DbSet<User> Users { get; }
+    DbSet<DgiiConfig> DgiiConfigs { get; }
+    DbSet<NcfSequence> NcfSequences { get; }
+    DbSet<DgiiSubmission> DgiiSubmissions { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

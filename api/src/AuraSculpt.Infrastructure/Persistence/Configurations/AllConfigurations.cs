@@ -1,6 +1,7 @@
 using AuraSculpt.Domain.Appointments;
 using AuraSculpt.Domain.BankAccounts;
 using AuraSculpt.Domain.Cabins;
+using AuraSculpt.Domain.Invoicing;
 using AuraSculpt.Domain.Inventory;
 using AuraSculpt.Domain.Patients;
 using AuraSculpt.Domain.Purchases;

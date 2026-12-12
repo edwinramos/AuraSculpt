@@ -24,6 +24,7 @@ import {
 } from './views/ClinicViews';
 import { FinanceLedgerView } from './views/FinanceLedgerView';
 import { InventoryAndPurchasesView } from './views/InventoryAndPurchasesView';
+import { InvoicingView } from './views/InvoicingView';
 import { LoginView } from './views/LoginView';
 import { PatientsView } from './views/PatientsView';
 import { UsersView } from './views/UsersView';
@@ -34,14 +35,15 @@ type ModuleKey =
   | 'pacientes'
   | 'inventario'
   | 'caja'
+  | 'facturacion'
   | 'configuracion'
   | 'usuarios';
 
 const ROLE_PERMISSIONS: Record<UserRole, ModuleKey[]> = {
-  Admin: ['agenda', 'seguimiento', 'pacientes', 'inventario', 'caja', 'configuracion', 'usuarios'],
-  Medico: ['agenda', 'seguimiento', 'pacientes', 'inventario'],
-  Recepcionista: ['agenda', 'seguimiento', 'pacientes', 'caja'],
-  Contador: ['caja', 'inventario', 'seguimiento'],
+  Admin: ['agenda', 'seguimiento', 'pacientes', 'inventario', 'caja', 'facturacion', 'configuracion', 'usuarios'],
+  Medico: ['agenda', 'seguimiento', 'pacientes', 'inventario', 'facturacion'],
+  Recepcionista: ['agenda', 'seguimiento', 'pacientes', 'caja', 'facturacion'],
+  Contador: ['caja', 'inventario', 'seguimiento', 'facturacion'],
 };
 
 const ROLE_LABELS: Record<UserRole, string> = {
@@ -88,6 +90,7 @@ export const App: React.FC = () => {
   const [cabins, setCabins] = useState<CabinDto[]>(DEFAULT_FALLBACK_CABINS);
   const [patients, setPatients] = useState<PatientDto[]>([]);
   const [appointments, setAppointments] = useState<AppointmentDto[]>([]);
+  const [pendingSubmissionCount, setPendingSubmissionCount] = useState(0);
   const [supplies, setSupplies] = useState<MedicalSupplyDto[]>([]);
   const [purchases, setPurchases] = useState<SupplierPurchaseDto[]>([]);
   const [ledger, setLedger] = useState<DailyFinancialLedgerDto | null>(null);
@@ -96,7 +99,7 @@ export const App: React.FC = () => {
   const loadAll = useCallback(async () => {
     try {
       setApiError(null);
-      const [t, cats, b, cab, pat, a, s, p, l] = await Promise.all([
+      const [t, cats, b, cab, pat, a, s, p, l, subs] = await Promise.all([
         api.getTreatments(),
         api.getTreatmentCategories(),
         api.getBankAccounts(),
@@ -106,6 +109,7 @@ export const App: React.FC = () => {
         api.getSupplies(),
         api.getPurchases(),
         api.getDailyLedger(),
+        api.getSubmissions().catch(() => []),
       ]);
       setTreatments(t);
       setCategories(cats);
@@ -116,6 +120,9 @@ export const App: React.FC = () => {
       setSupplies(s);
       setPurchases(p);
       setLedger(l);
+      setPendingSubmissionCount(
+        subs.filter((x) => x.status === 'Pending' || x.status === 'Sent').length,
+      );
     } catch (e: any) {
       setApiError(e.message ?? 'No se pudo conectar con la API .NET 10');
     }
@@ -208,6 +215,12 @@ export const App: React.FC = () => {
       key: 'caja',
       label: 'Caja & Contabilidad',
       icon: 'payments',
+    },
+    {
+      key: 'facturacion',
+      label: 'Facturación e-CF',
+      icon: 'receipt_long',
+      badge: pendingSubmissionCount || undefined,
     },
     {
       key: 'configuracion',
@@ -444,6 +457,10 @@ export const App: React.FC = () => {
               onNavigateToPurchases={() => setActiveModule('inventario')}
               onOpenPatientRecord={handleOpenPatientRecord}
             />
+          )}
+
+          {activeModule === 'facturacion' && (
+            <InvoicingView appointments={appointments} onRefresh={loadAll} />
           )}
 
           {activeModule === 'configuracion' && (

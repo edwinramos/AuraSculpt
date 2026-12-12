@@ -35,6 +35,9 @@ public class AuthService(
         User? user = null;
         try
         {
+            if (string.IsNullOrWhiteSpace(documentId))
+                throw new UnauthorizedAccessException("Documento o contraseña inválidos.");
+
             var normalized = documentId.Trim().ToLower();
             user = await db.Users
                 .FirstOrDefaultAsync(u => u.DocumentId.ToLower() == normalized && u.IsActive, ct);

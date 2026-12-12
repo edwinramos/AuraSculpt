@@ -438,6 +438,229 @@ namespace AuraSculpt.Infrastructure.Persistence.Migrations
                     b.ToTable("medical_supplies", (string)null);
                 });
 
+            modelBuilder.Entity("AuraSculpt.Domain.Invoicing.DgiiConfig", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ApiKeyEncrypted")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("api_key_encrypted");
+
+                    b.Property<string>("ApiSecretEncrypted")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("api_secret_encrypted");
+
+                    b.Property<string>("CertificatePasswordEncrypted")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("certificate_password_encrypted");
+
+                    b.Property<byte[]>("CertificatePfxEncrypted")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("certificate_pfx_encrypted");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("Environment")
+                        .HasColumnType("integer")
+                        .HasColumnName("environment");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("NombreComercial")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
+                        .HasColumnName("nombre_comercial");
+
+                    b.Property<string>("RazonSocial")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
+                        .HasColumnName("razon_social");
+
+                    b.Property<string>("Rnc")
+                        .IsRequired()
+                        .HasMaxLength(11)
+                        .HasColumnType("character varying(11)")
+                        .HasColumnName("rnc");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("WebhookUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("webhook_url");
+
+                    b.HasKey("Id")
+                        .HasName("pk_dgii_configs");
+
+                    b.HasIndex("Rnc")
+                        .IsUnique()
+                        .HasDatabaseName("ix_dgii_configs_rnc");
+
+                    b.ToTable("dgii_configs", (string)null);
+                });
+
+            modelBuilder.Entity("AuraSculpt.Domain.Invoicing.DgiiSubmission", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("AcknowledgedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("acknowledged_at");
+
+                    b.Property<Guid>("AppointmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("appointment_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("error_message");
+
+                    b.Property<string>("Ncf")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)")
+                        .HasColumnName("ncf");
+
+                    b.Property<string>("ResponseXml")
+                        .HasColumnType("text")
+                        .HasColumnName("response_xml");
+
+                    b.Property<int>("RetryCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("retry_count");
+
+                    b.Property<DateTimeOffset>("SentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_at");
+
+                    b.Property<int>("Status")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("status");
+
+                    b.Property<string>("TrackId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("track_id");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("integer")
+                        .HasColumnName("type");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("XmlHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("xml_hash");
+
+                    b.Property<string>("XmlSigned")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("xml_signed");
+
+                    b.HasKey("Id")
+                        .HasName("pk_dgii_submissions");
+
+                    b.HasIndex("AppointmentId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_dgii_submissions_appointment_id");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_dgii_submissions_status");
+
+                    b.HasIndex("TrackId")
+                        .HasDatabaseName("ix_dgii_submissions_track_id");
+
+                    b.ToTable("dgii_submissions", (string)null);
+                });
+
+            modelBuilder.Entity("AuraSculpt.Domain.Invoicing.NcfSequence", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<long>("Current")
+                        .HasColumnType("bigint")
+                        .HasColumnName("current");
+
+                    b.Property<Guid>("DgiiConfigId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("dgii_config_id");
+
+                    b.Property<long>("End")
+                        .HasColumnType("bigint")
+                        .HasColumnName("end");
+
+                    b.Property<DateTime>("ExpirationDate")
+                        .HasColumnType("date")
+                        .HasColumnName("expiration_date");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_active");
+
+                    b.Property<long>("Start")
+                        .HasColumnType("bigint")
+                        .HasColumnName("start");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("integer")
+                        .HasColumnName("type");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ncf_sequences");
+
+                    b.HasIndex("DgiiConfigId", "Type")
+                        .IsUnique()
+                        .HasDatabaseName("ix_ncf_sequences_dgii_config_id_type");
+
+                    b.ToTable("ncf_sequences", (string)null);
+                });
+
             modelBuilder.Entity("AuraSculpt.Domain.Patients.EmailOtp", b =>
                 {
                     b.Property<Guid>("Id")
@@ -978,6 +1201,26 @@ namespace AuraSculpt.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_appointment_supply_usages_appointments_appointment_id");
+                });
+
+            modelBuilder.Entity("AuraSculpt.Domain.Invoicing.DgiiSubmission", b =>
+                {
+                    b.HasOne("AuraSculpt.Domain.Appointments.Appointment", null)
+                        .WithMany()
+                        .HasForeignKey("AppointmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_dgii_submissions_appointments_appointment_id");
+                });
+
+            modelBuilder.Entity("AuraSculpt.Domain.Invoicing.NcfSequence", b =>
+                {
+                    b.HasOne("AuraSculpt.Domain.Invoicing.DgiiConfig", null)
+                        .WithMany()
+                        .HasForeignKey("DgiiConfigId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_ncf_sequences_dgii_configs_dgii_config_id");
                 });
 
             modelBuilder.Entity("AuraSculpt.Domain.Patients.EmailOtp", b =>
