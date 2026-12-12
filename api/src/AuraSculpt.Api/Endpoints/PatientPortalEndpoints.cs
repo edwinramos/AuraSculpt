@@ -20,7 +20,11 @@ public static class PatientPortalEndpoints
         string? DocumentId,
         string Email,
         bool AcceptedPrivacyLaw17213,
-        bool AllowsSocialMediaPhotos);
+        bool AllowsSocialMediaPhotos,
+        Guid TreatmentId,
+        DateTimeOffset ScheduledAt,
+        string? DepositBankName,
+        bool HasVoucher = false);
     public sealed record VerifyOtpRequest(string Phone, string Email, string Code);
 
     private static async Task<VoucherUpload?> ReadVoucher(IFormFile? file, CancellationToken ct)
@@ -50,7 +54,11 @@ public static class PatientPortalEndpoints
                 req.DocumentId,
                 req.Email,
                 req.AcceptedPrivacyLaw17213,
-                req.AllowsSocialMediaPhotos), ct)))
+                req.AllowsSocialMediaPhotos,
+                req.TreatmentId,
+                req.ScheduledAt,
+                req.DepositBankName,
+                req.HasVoucher), ct)))
             .AllowAnonymous()
             .DisableAntiforgery();
 
@@ -59,6 +67,38 @@ public static class PatientPortalEndpoints
             Results.Ok(await sender.Send(new VerifyOtpCommand(req.Phone, req.Email, req.Code), ct)))
             .AllowAnonymous()
             .DisableAntiforgery();
+
+        group.MapPost("/auth/register/verify", async (
+            HttpContext ctx, ISender sender, CancellationToken ct) =>
+        {
+            var form = await ctx.Request.ReadFormAsync(ct);
+            if (!Guid.TryParse(form["treatmentId"], out var treatmentId))
+                throw new ValidationException("Selecciona un tratamiento válido.");
+            if (!DateTimeOffset.TryParse(form["scheduledAt"], CultureInfo.InvariantCulture,
+                    DateTimeStyles.RoundtripKind, out var scheduledAt))
+                throw new ValidationException("La fecha de la cita no es válida.");
+
+            var acceptedPrivacy = bool.TryParse(form["acceptedPrivacyLaw17213"], out var priv) && priv;
+            var allowsPhotos = bool.TryParse(form["allowsSocialMediaPhotos"], out var photos) && photos;
+            var documentId = form["documentId"].ToString();
+            var depositBankName = form["depositBankName"].ToString();
+            var voucher = await ReadVoucher(form.Files.GetFile("voucher"), ct);
+
+            var result = await sender.Send(new VerifyRegistrationOtpCommand(
+                form["fullName"].ToString(),
+                form["phone"].ToString(),
+                string.IsNullOrWhiteSpace(documentId) ? null : documentId,
+                form["email"].ToString(),
+                acceptedPrivacy,
+                allowsPhotos,
+                form["code"].ToString(),
+                treatmentId,
+                scheduledAt,
+                string.IsNullOrWhiteSpace(depositBankName) ? null : depositBankName,
+                voucher), ct);
+
+            return Results.Created($"/api/patient-portal/appointments/{result.Appointment.Id}", result);
+        }).AllowAnonymous().DisableAntiforgery();
 
         group.MapGet("/me", async (HttpContext ctx, ISender sender, CancellationToken ct) =>
         {

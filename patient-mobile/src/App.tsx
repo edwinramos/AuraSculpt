@@ -88,7 +88,7 @@ export const App: React.FC = () => {
     return () => { alive = false; };
   }, [loadData]);
 
-  async function handleLogin(session: PatientSession, nextTab: 'home' | 'book' = 'home') {
+  async function handleLogin(session: PatientSession, nextTab: 'home' | 'appointments' | 'book' = 'home') {
     sessionStore.save(session);
     setSession(session);
     setProfile(session.patient);

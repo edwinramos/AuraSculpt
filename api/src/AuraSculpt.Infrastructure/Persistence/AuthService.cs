@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using AuraSculpt.Application.Abstractions;
+using AuraSculpt.Application.Common;
 using AuraSculpt.Domain.Users;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -21,7 +22,9 @@ public record UserDto(
 
 public class AuthService(
     IAppDbContext db,
-    IConfiguration configuration)
+    IConfiguration configuration,
+    IAuditWriter audit,
+    BusinessMetrics metrics)
 {
     private readonly string _secret = configuration["Jwt:Secret"]
         ?? throw new InvalidOperationException("Jwt:Secret is not configured.");
@@ -29,12 +32,49 @@ public class AuthService(
 
     public async Task<UserSession> LoginAsync(string documentId, string password, CancellationToken ct = default)
     {
-        var normalized = documentId.Trim().ToLower();
-        var user = await db.Users
-            .FirstOrDefaultAsync(u => u.DocumentId.ToLower() == normalized && u.IsActive, ct);
+        User? user = null;
+        try
+        {
+            var normalized = documentId.Trim().ToLower();
+            user = await db.Users
+                .FirstOrDefaultAsync(u => u.DocumentId.ToLower() == normalized && u.IsActive, ct);
 
-        if (user is null || !PasswordHasher.Verify(password, user.PasswordHash))
-            throw new UnauthorizedAccessException("Documento o contraseña inválidos.");
+            if (user is null || !PasswordHasher.Verify(password, user.PasswordHash))
+                throw new UnauthorizedAccessException("Documento o contraseña inválidos.");
+        }
+        catch (UnauthorizedAccessException)
+        {
+            metrics.Login("failure");
+            try
+            {
+                await audit.WriteAsync(new AuditRecord(
+                    Action: "Auth.LoginFailed",
+                    EntityType: "User",
+                    EntityId: user?.Id,
+                    Outcome: "Failure",
+                    Severity: "Warning",
+                    ActorId: user?.Id.ToString(),
+                    ActorName: user?.FullName,
+                    ActorRole: user?.Role.ToString(),
+                    MetadataJson: "{\"reason\":\"invalid_credentials\"}"));
+            }
+            catch
+            {
+                // El rechazo de credenciales no debe quedar bloqueado por el audit; el evento se pierde y se alerta.
+            }
+
+            throw;
+        }
+
+        metrics.Login("success");
+        await audit.WriteAsync(new AuditRecord(
+            Action: "Auth.LoginSucceeded",
+            EntityType: "User",
+            EntityId: user!.Id,
+            Outcome: "Success",
+            ActorId: user.Id.ToString(),
+            ActorName: user.FullName,
+            ActorRole: user.Role.ToString()));
 
         return CreateSession(user);
     }

@@ -41,7 +41,8 @@ public sealed class DatabaseFixture : IAsyncLifetime
         await connection.OpenAsync();
         _respawner = await Respawner.CreateAsync(connection, new RespawnerOptions
         {
-            DbAdapter = DbAdapter.Postgres
+            DbAdapter = DbAdapter.Postgres,
+            TablesToIgnore = [new Respawn.Graph.Table("__ef_migrations")]
         });
         _ready = true;
     }

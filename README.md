@@ -28,6 +28,8 @@ AuraSculpt/
 ├── docker-compose.yml             # Base de producción (db + migrate + api + web + patient-web)
 ├── docker-compose.override.yml    # Desarrollo local (Development + puertos)
 ├── docker-compose.prod.yml        # Borde TLS Caddy para producción
+├── docker-compose.observability.yml # Opcional: Prometheus + Grafana (solo loopback)
+├── observability/                 # Config de Prometheus, alertas y panel Grafana
 ├── Caddyfile                      # TLS/HSTS/redirección para producción
 └── .env.example                   # Plantilla de variables de entorno
 ```
@@ -143,7 +145,43 @@ La verificación OTP es por **correo** mediante Resend. El código se guarda has
 
 ---
 
-## 5. Despliegue en producción (resumen)
+## 5. Auditoría y métricas (Fase 3)
+
+### Auditoría append-only
+
+- Tabla `audit_events` (migración `20261210114215_AddAuditEvents`) con `occurred_at`, actor (ID/nombre/rol), clínica, acción, entidad/tipo/ID, resultado, severidad, IP/user-agent, request/trace id y `metadata_json`.
+- Las mutaciones críticas (citas, inventario, compras, pacientes, OTP y usuarios) se escriben **en la misma transacción** mediante un interceptor de EF `SaveChanges`; la aplicación no ejecuta `UPDATE/DELETE` sobre `audit_events`.
+- Login (éxito/fallo), OTP del portal (solicitud, verificación fallida/éxita) y lecturas de comprobantes (`GET /api/appointments/{id}/voucher` y el equivalente del portal) quedan registradas con el actor y el canal (`staff`/`patient_portal`).
+- El payload no incluye PII: sin contraseñas, correos, teléfonos ni valores clínicos. Las escrituras explícitas de OTP/lecturas fallan abiertas (la operación ya terminó) y conmutan `audit_write_failures_total`; las mutaciones fallan cerradas (rollback/5xx).
+- Consulta rápida:
+  ```sql
+  SELECT occurred_at, actor_name, actor_role, action, entity_type, outcome
+  FROM audit_events
+  ORDER BY occurred_at DESC
+  LIMIT 50;
+  ```
+- Pendiente de definir: retención, cifrado en reposo y protección física; la auditoría no sustituye un backup.
+
+### Métricas y `/metrics`
+
+- `BusinessMetrics` (contadores de negocio) y la instrumentación HTTP de OpenTelemetry se exponen en `GET /metrics` en formato Prometheus. Incluye logins/OTP, citas (creadas/verificadas/completadas), inventario (uso/recepción/ajustes), compras (creadas/actualizadas/pagadas), fallos de auditoría y peticiones HTTP activas.
+- Ejemplo:
+  ```bash
+  curl -s http://localhost:5080/metrics | grep -E 'otp_requests|appointments_completed|audit_write_failures'
+  ```
+- Sin PII y sin identificadores de paciente. `/metrics` no requiere autenticación: no lo pubiques a Internet; mantenlo en la red interna/monitor.
+- Stack opcional Prometheus + Grafana (solo loopback):
+  ```bash
+  export GRAFANA_ADMIN_PASSWORD='cambia-esto'
+  docker compose -f docker-compose.yml -f docker-compose.observability.yml up -d --build
+  ```
+  Grafana en `http://127.0.0.1:3000` (panel *AuraSculpt — Operación*) y Prometheus en `http://127.0.0.1:9090`. Las alertas básicas están en `observability/prometheus/alerts.yml`; para producción añade Alertmanager/receptor. Ver `observability/README.md`.
+
+Pruebas: **30 en total (9 de dominio + 21 de integración)**, incluidas auditoría de ciclo de vida, compras, OTP/login, lectura de voucher y `/metrics`. Ver `tests/README.md`.
+
+---
+
+## 6. Despliegue en producción (resumen)
 
 Requisitos: dominio DNS apuntando al servidor, puertos 80/443 abiertos y un `.env` con secretos reales. La API y la base de datos no publican puertos al host; Caddy termina TLS y hace proxy de `/api` a la API y del resto a `web`/`patient-web`.
 
@@ -166,7 +204,7 @@ Requisitos: dominio DNS apuntando al servidor, puertos 80/443 abiertos y un `.en
 Notas:
 - El servicio `migrate` aplica migraciones antes de arrancar `api`; no hay migraciones automáticas en producción.
 - La API valida secretos al arrancar y falla si quedan valores de desarrollo, CORS localhost, Resend vacío o `DevLogOtp=true`.
-- Añade backups externos de `pgdata`, monitoreo y alertas; no están incluidos en este compose.
+- Añade backups externos de `pgdata` (no incluidos; decisión actual: **sin backups**, el volumen `pgdata` es la única copia de desarrollo) y monitoreo/alertas; el stack opcional de `observability/` aporta métricas y alertas básicas.
 - `AppDbSeeder` incluye datos de ejemplo con nombres/teléfonos/cuentas; no lo uses con datos reales y revisa antes de hacer público el repo.
 
 ---
@@ -179,10 +217,12 @@ Implementado:
 - [x] Validación al arrancar que rechaza secretos de desarrollo, CORS localhost, Resend vacío y `DevLogOtp=true`.
 - [x] CORS con orígenes explícitos (sin wildcard ni credenciales), rate limiting por IP en login/registro/bootstrap/OTP y límite global.
 - [x] TLS/HSTS/redirección en el borde Caddy; API sin puerto publicado y confía en `X-Forwarded-*` desde Caddy.
+- [x] Auditoría append-only en `audit_events` (misma transacción para mutaciones, actor/entidad/resultado/IP/UA/request/trace; sin PII), incluyendo login, OTP y lecturas de vouchers.
+- [x] Métricas de negocio y HTTP en `/metrics` (Prometheus) y stack opcional Prometheus/Grafana con alertas básicas.
+- [x] 30 pruebas automatizadas (9 dominio + 21 API) y CI con PostgreSQL 17.
 
 Pendiente antes de una venta formal:
 - [ ] Repo privado + licencia y revisión de los datos sensibles del seeder.
-- [ ] Proyecto de pruebas automatizadas + CI (hoy hay 0 tests).
-- [ ] Backups automáticos con prueba de restauración y monitoreo/alertas.
+- [ ] Backups automáticos con prueba de restauración (decisión actual: sin backups; volumen `pgdata` como única copia de dev).
 - [ ] Política de privacidad, consentimientos (Ley 172-13), contratos y encargados.
 - [ ] Evaluar OTP por WhatsApp/SMS y migrar vouchers de `bytea` a Object Storage si crece el volumen.

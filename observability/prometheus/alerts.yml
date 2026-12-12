@@ -1,0 +1,47 @@
+groups:
+  - name: aurasculpt
+    rules:
+      - alert: AuraSculptAPIDown
+        expr: up{job="aurasculpt-api"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "AuraSculpt API no responde"
+          description: "Prometheus no logra hacer scrape de /metrics por 2 minutos."
+
+      - alert: AuraSculptAuditWriteFailures
+        expr: increase(audit_write_failures_total[15m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Fallas de escritura de auditoría"
+          description: "Se incrementó audit_write_failures. Revisar logs y la tabla audit_events."
+
+      - alert: AuraSculptStockShortages
+        expr: increase(stock_shortages_total[15m]) > 0
+        for: 0m
+        labels:
+          severity: info
+        annotations:
+          summary: "Ajustes de stock por deducción"
+          description: "DeductStock clamped el stock a 0. Revisar inventario y la operación."
+
+      - alert: AuraSculptHighOtpFailures
+        expr: sum(rate(otp_verifications_total{result="failure"}[5m])) > 0.2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Fallos de verificación OTP"
+          description: "Más del 20% de las verificaciones OTP fallan por 10 minutos. Revisar correo/OTP."
+
+      - alert: AuraSculptHighLoginFailures
+        expr: sum(rate(login_attempts_total{result="failure"}[5m])) > 0.5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Fallos de login elevados"
+          description: "Más de 0.5 fallos de login por segundo durante 10 minutos. Revisar posibles intentos automatizados."

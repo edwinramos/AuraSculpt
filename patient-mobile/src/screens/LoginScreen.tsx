@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from 'react';
-import { api, type PatientSession } from '../api';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { api, type DepositAccount, type PatientSession, type PatientTreatment } from '../api';
+import { BookingFields, createInitialBookingDraft, useBookingSlots, type BookingDraft } from './BookScreen';
 import { COUNTRIES, composePhone, dialDigits, formatNational, splitPhone } from '../countries';
-import { Icon } from '../ui';
+import { Icon, money } from '../ui';
 
 const DEMO_NUMBERS = [
   { name: 'Camila', phone: '18295550199' },
@@ -10,7 +11,7 @@ const DEMO_NUMBERS = [
 ];
 
 export function LoginScreen({ onLogin }: {
-  onLogin: (session: PatientSession, nextTab?: 'home' | 'book') => Promise<void>;
+  onLogin: (session: PatientSession, nextTab?: 'home' | 'appointments' | 'book') => Promise<void>;
 }) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [step, setStep] = useState<'credentials' | 'otp'>('credentials');
@@ -22,6 +23,14 @@ export function LoginScreen({ onLogin }: {
   const [email, setEmail] = useState('');
   const [acceptPrivacy, setAcceptPrivacy] = useState(false);
   const [acceptPhotos, setAcceptPhotos] = useState(false);
+
+  const [treatments, setTreatments] = useState<PatientTreatment[]>([]);
+  const [accounts, setAccounts] = useState<DepositAccount[]>([]);
+  const [loadingCatalog, setLoadingCatalog] = useState(false);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [catalogReloadKey, setCatalogReloadKey] = useState(0);
+  const [booking, setBooking] = useState<BookingDraft>(() => createInitialBookingDraft());
+
   const [otp, setOtp] = useState('');
   const [maskedEmail, setMaskedEmail] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
@@ -32,6 +41,59 @@ export function LoginScreen({ onLogin }: {
   const fullNumber = composePhone(dial, phone);
   const nationalDigits = phone.replace(/\D/g, '');
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+
+  useEffect(() => {
+    if (mode !== 'register' || treatments.length > 0) return;
+    let alive = true;
+    setLoadingCatalog(true);
+    setCatalogError(null);
+    Promise.all([api.treatments(), api.depositAccounts()])
+      .then(([trs, accs]) => {
+        if (!alive) return;
+        setTreatments(trs);
+        setAccounts(accs);
+      })
+      .catch((err) => {
+        if (!alive) return;
+        setCatalogError(err instanceof Error ? err.message : 'No pudimos cargar los procedimientos.');
+      })
+      .finally(() => { if (alive) setLoadingCatalog(false); });
+    return () => { alive = false; };
+  }, [mode, treatments.length, catalogReloadKey]);
+
+  const { slots, loadingSlots, slotsError } = useBookingSlots(
+    booking.date,
+    mode === 'register' && step === 'credentials',
+  );
+
+  useEffect(() => {
+    setBooking((prev) => {
+      const nextTime = slots.some((s) => s.time === prev.time) ? prev.time : (slots[0]?.time ?? '');
+      return nextTime === prev.time ? prev : { ...prev, time: nextTime };
+    });
+  }, [slots]);
+
+  const selectedTreatment = useMemo(
+    () => treatments.find((t) => t.id === booking.treatmentId),
+    [treatments, booking.treatmentId],
+  );
+  const scheduledAt = slots.find((s) => s.time === booking.time)?.startsAt ?? '';
+  const tooSoon = !!scheduledAt && +new Date(scheduledAt) < Date.now() + 2 * 60 * 60 * 1000;
+  const requiresVoucher = selectedTreatment?.depositPercentage === 100;
+  const depositAmount = selectedTreatment
+    ? Math.round(selectedTreatment.priceDop * (selectedTreatment.depositPercentage === 100 ? 1 : 0.5))
+    : 0;
+  const canSubmitRegistration =
+    !!fullName.trim()
+    && nationalDigits.length >= 8
+    && emailValid
+    && acceptPrivacy
+    && !!selectedTreatment
+    && !!scheduledAt
+    && !tooSoon
+    && !loadingSlots
+    && (!requiresVoucher || !!booking.voucher)
+    && !busy;
 
   function switchMode(next: 'login' | 'register') {
     setMode(next);
@@ -68,6 +130,24 @@ export function LoginScreen({ onLogin }: {
     e.preventDefault();
     setError(null);
     setNotice(null);
+
+    if (!selectedTreatment) {
+      setError('Selecciona un procedimiento para agendar tu primera cita.');
+      return;
+    }
+    if (!scheduledAt || loadingSlots) {
+      setError('Elige un horario disponible para agendar.');
+      return;
+    }
+    if (tooSoon) {
+      setError('Ese horario ya no está disponible. Elige otro.');
+      return;
+    }
+    if (requiresVoucher && !booking.voucher) {
+      setError('Las consultas requieren adjuntar el comprobante de pago completo para agendar.');
+      return;
+    }
+
     setBusy(true);
     try {
       const challenge = await api.requestRegistrationOtp({
@@ -77,6 +157,10 @@ export function LoginScreen({ onLogin }: {
         email: email.trim(),
         acceptedPrivacyLaw17213: acceptPrivacy,
         allowsSocialMediaPhotos: acceptPhotos,
+        treatmentId: selectedTreatment.id,
+        scheduledAt,
+        depositBankName: booking.bank || undefined,
+        hasVoucher: !!booking.voucher,
       });
       setMaskedEmail(challenge.maskedEmail);
       setStep('otp');
@@ -92,8 +176,25 @@ export function LoginScreen({ onLogin }: {
     setError(null);
     setBusy(true);
     try {
-      const session = await api.verifyOtp(fullNumber, email.trim(), otp.trim());
-      await onLogin(session, mode === 'register' ? 'book' : 'home');
+      if (mode === 'register') {
+        const result = await api.verifyRegistrationOtp({
+          fullName: fullName.trim(),
+          phone: fullNumber,
+          documentId: documentId.trim() || undefined,
+          email: email.trim(),
+          acceptedPrivacyLaw17213: acceptPrivacy,
+          allowsSocialMediaPhotos: acceptPhotos,
+          code: otp.trim(),
+          treatmentId: booking.treatmentId,
+          scheduledAt,
+          depositBankName: booking.bank || undefined,
+          voucher: booking.voucher ?? undefined,
+        });
+        await onLogin(result, 'home');
+      } else {
+        const session = await api.verifyOtp(fullNumber, email.trim(), otp.trim());
+        await onLogin(session, 'home');
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No pudimos verificar el código. Intenta de nuevo.');
       setBusy(false);
@@ -115,6 +216,10 @@ export function LoginScreen({ onLogin }: {
           email: email.trim(),
           acceptedPrivacyLaw17213: acceptPrivacy,
           allowsSocialMediaPhotos: acceptPhotos,
+          treatmentId: booking.treatmentId,
+          scheduledAt,
+          depositBankName: booking.bank || undefined,
+          hasVoucher: !!booking.voucher,
         });
       }
       setNotice('Código reenviado. Revisa tu correo.');
@@ -179,7 +284,7 @@ export function LoginScreen({ onLogin }: {
   );
 
   return (
-    <div className="flex h-dvh flex-col overflow-y-auto bg-surface no-scrollbar">
+    <div className="flex h-full flex-col overflow-y-auto bg-surface no-scrollbar">
       <div className="relative shrink-0 overflow-hidden bg-primary-container px-7 pb-16 pt-12 text-white">
         <div className="absolute -right-20 -top-24 h-64 w-64 rounded-full border-[28px] border-white/10" />
         <div className="absolute -bottom-24 -left-16 h-52 w-52 rounded-full bg-white/5" />
@@ -226,12 +331,35 @@ export function LoginScreen({ onLogin }: {
                 <Icon name="mark_email_read" className="text-3xl" />
               </div>
               <h2 className="mt-5 text-xl font-semibold">
-                {mode === 'register' ? 'Activa tu cuenta' : 'Revisa tu correo'}
+                {mode === 'register' ? 'Activa tu cuenta y agenda tu cita' : 'Revisa tu correo'}
               </h2>
-              <p className="mt-2 max-w-[280px] text-xs leading-relaxed text-on-surface-variant">
+              <p className="mt-2 max-w-[290px] text-xs leading-relaxed text-on-surface-variant">
                 Enviamos un código de 6 dígitos a <span className="font-semibold text-on-surface">{maskedEmail || email}</span>.
-                Válido por 5 minutos.
+                {mode === 'register'
+                  ? ' Al verificarlo crearemos tu cuenta y agendaremos tu cita.'
+                  : ' Válido por 5 minutos.'}
               </p>
+
+              {mode === 'register' && selectedTreatment && scheduledAt && (
+                <div className="mt-4 w-full max-w-xs rounded-2xl border border-outline-variant/50 bg-surface-container-low px-4 py-3 text-left">
+                  <div className="mono text-[9px] uppercase tracking-[0.14em] text-primary">Cita por confirmar</div>
+                  <div className="mt-1 text-xs font-semibold text-on-surface">{selectedTreatment.name}</div>
+                  <div className="mt-1 text-[11px] text-on-surface-variant">
+                    {new Intl.DateTimeFormat('es-DO', {
+                      timeZone: 'America/Santo_Domingo',
+                      dateStyle: 'medium',
+                      timeStyle: 'short',
+                    }).format(new Date(scheduledAt))}
+                  </div>
+                  <div className="mt-1.5 flex items-center justify-between text-[11px]">
+                    <span className="text-on-surface-variant">Abono</span>
+                    <span className="mono font-semibold text-primary">{money(depositAmount)}</span>
+                  </div>
+                  {booking.voucher && (
+                    <div className="mt-1 text-[10px] font-medium text-primary">Comprobante adjunto ✓</div>
+                  )}
+                </div>
+              )}
 
               <input
                 id="otp"
@@ -265,7 +393,9 @@ export function LoginScreen({ onLogin }: {
                 disabled={otp.length !== 6 || busy}
                 className="mt-5 flex w-full max-w-xs items-center justify-center gap-2 rounded-2xl bg-primary-container py-4 text-sm font-semibold text-white shadow-lg shadow-primary/20 transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
               >
-                {busy ? <><Icon name="progress_activity" className="animate-spin text-lg" /> Verificando…</> : <>Verificar código <Icon name="arrow_forward" className="text-lg" /></>}
+                {busy
+                  ? <><Icon name="progress_activity" className="animate-spin text-lg" /> {mode === 'register' ? 'Confirmando…' : 'Verificando…'}</>
+                  : <>{mode === 'register' ? 'Confirmar y agendar cita' : 'Verificar código'} <Icon name="arrow_forward" className="text-lg" /></>}
               </button>
 
               <button
@@ -283,7 +413,7 @@ export function LoginScreen({ onLogin }: {
                 disabled={busy}
                 className="mt-2 text-[11px] text-on-surface-variant underline-offset-4 hover:underline disabled:opacity-50"
               >
-                Cambiar número o correo
+                {mode === 'register' ? 'Modificar datos o cita' : 'Cambiar número o correo'}
               </button>
             </div>
           </form>
@@ -346,9 +476,9 @@ export function LoginScreen({ onLogin }: {
             ) : (
               <form onSubmit={submitRegister} className="flex flex-1 flex-col">
                 <div className="mb-5">
-                  <h2 className="mt-1.5 text-xl font-semibold">Crea tu cuenta</h2>
+                  <h2 className="mt-1.5 text-xl font-semibold">Crea tu cuenta y agenda tu cita</h2>
                   <p className="mt-1 text-xs leading-relaxed text-on-surface-variant">
-                    Completa tus datos y recibe un código en tu correo para activarla.
+                    Para registrarte debes agendar tu primera cita. Completa tus datos, elige tu procedimiento y verifica el código que enviaremos a tu correo.
                   </p>
                 </div>
 
@@ -382,7 +512,53 @@ export function LoginScreen({ onLogin }: {
 
                 {emailInput}
 
-                <div className="mb-3 flex items-start gap-2 rounded-xl border border-outline-variant/60 bg-surface-container-low px-4 py-3">
+                <div className="my-4 border-t border-outline-variant/40 pt-5">
+                  <div className="mono text-[10px] uppercase tracking-[0.16em] text-primary">Primera cita requerida</div>
+                  <p className="mt-1 text-xs text-on-surface-variant">
+                    Tu cuenta se activará junto con esta reserva al verificar tu correo.
+                  </p>
+
+                  <div className="mt-4 space-y-5">
+                    {loadingCatalog ? (
+                      <div className="flex items-center gap-2 rounded-2xl bg-surface-container px-4 py-5 text-xs text-on-surface-variant">
+                        <Icon name="progress_activity" className="animate-spin text-base text-primary" />
+                        Cargando procedimientos y cuentas…
+                      </div>
+                    ) : catalogError ? (
+                      <div className="rounded-2xl bg-error-container p-4 text-xs text-on-error-container">
+                        <div className="flex items-start gap-2">
+                          <Icon name="cloud_off" className="mt-0.5 shrink-0 text-base" />
+                          <span>{catalogError}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setCatalogReloadKey((k) => k + 1)}
+                          className="mt-3 rounded-xl bg-white px-3 py-1.5 text-[11px] font-semibold text-primary"
+                        >
+                          Reintentar
+                        </button>
+                      </div>
+                    ) : treatments.length === 0 ? (
+                      <div className="rounded-2xl bg-[#fff4ed] p-4 text-xs text-[#763300]">
+                        No hay procedimientos disponibles para agendar en este momento. Contacta al consultorio.
+                      </div>
+                    ) : (
+                      <BookingFields
+                        treatments={treatments}
+                        accounts={accounts}
+                        draft={booking}
+                        onChange={setBooking}
+                        slots={slots}
+                        loadingSlots={loadingSlots}
+                        slotsError={slotsError}
+                        onClearError={() => setError(null)}
+                        onValidationError={(msg) => setError(msg)}
+                      />
+                    )}
+                  </div>
+                </div>
+
+                <div className="mb-3 mt-2 flex items-start gap-2 rounded-xl border border-outline-variant/60 bg-surface-container-low px-4 py-3">
                   <input
                     id="acceptPrivacy"
                     type="checkbox"
@@ -416,15 +592,15 @@ export function LoginScreen({ onLogin }: {
                 )}
                 <button
                   type="submit"
-                  disabled={!fullName.trim() || nationalDigits.length < 8 || !emailValid || !acceptPrivacy || busy}
+                  disabled={!canSubmitRegistration}
                   className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-primary-container py-4 text-sm font-semibold text-white shadow-lg shadow-primary/20 transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  {busy ? <><Icon name="progress_activity" className="animate-spin text-lg" /> Enviando código…</> : <>Enviar código <Icon name="arrow_forward" className="text-lg" /></>}
+                  {busy ? <><Icon name="progress_activity" className="animate-spin text-lg" /> Enviando código…</> : <>Enviar código y agendar <Icon name="arrow_forward" className="text-lg" /></>}
                 </button>
 
                 <div className="mt-6 flex items-start gap-2 text-[10px] leading-relaxed text-on-surface-variant">
                   <Icon name="lock" className="mt-0.5 text-sm text-primary" />
-                  <span>El código vence en 5 minutos y solo se usa una vez. No lo compartas con nadie.</span>
+                  <span>El código vence en 5 minutos y solo se usa una vez. Tu cuenta y cita se crearán al verificarlo.</span>
                 </div>
               </form>
             )}

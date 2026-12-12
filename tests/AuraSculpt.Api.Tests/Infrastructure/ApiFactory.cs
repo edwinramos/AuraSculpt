@@ -30,7 +30,7 @@ public sealed class ApiFactory(string connectionString) : WebApplicationFactory<
         builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<IEmailSender>();
-            services.AddSingleton(_emailSender);
+            services.AddSingleton<IEmailSender>(_emailSender);
         });
     }
 }

@@ -2,11 +2,18 @@ using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using AuraSculpt.Application.Abstractions;
+using AuraSculpt.Application.Vouchers;
 using AuraSculpt.Domain.Patients;
 
 namespace AuraSculpt.Application.PatientPortal;
 
 public sealed record OtpChallengeDto(DateTimeOffset ExpiresAt, string MaskedEmail);
+
+public sealed record RegisterAndBookResultDto(
+    string Token,
+    DateTimeOffset ExpiresAt,
+    PatientProfileDto Patient,
+    PatientAppointmentDto Appointment);
 
 public sealed record RequestLoginOtpCommand(string Phone, string Email)
     : IRequest<OtpChallengeDto>;
@@ -17,10 +24,27 @@ public sealed record RequestRegistrationOtpCommand(
     string? DocumentId,
     string Email,
     bool AcceptedPrivacyLaw17213,
-    bool AllowsSocialMediaPhotos) : IRequest<OtpChallengeDto>;
+    bool AllowsSocialMediaPhotos,
+    Guid TreatmentId,
+    DateTimeOffset ScheduledAt,
+    string? DepositBankName,
+    bool HasVoucher = false) : IRequest<OtpChallengeDto>;
 
 public sealed record VerifyOtpCommand(string Phone, string Email, string Code)
     : IRequest<PatientSessionDto>;
+
+public sealed record VerifyRegistrationOtpCommand(
+    string FullName,
+    string Phone,
+    string? DocumentId,
+    string Email,
+    bool AcceptedPrivacyLaw17213,
+    bool AllowsSocialMediaPhotos,
+    string Code,
+    Guid TreatmentId,
+    DateTimeOffset ScheduledAt,
+    string? DepositBankName,
+    VoucherUpload? Voucher = null) : IRequest<RegisterAndBookResultDto>;
 
 public sealed class RequestLoginOtpValidator : AbstractValidator<RequestLoginOtpCommand>
 {
@@ -64,6 +88,51 @@ public sealed class RequestRegistrationOtpValidator : AbstractValidator<RequestR
         RuleFor(x => x.AcceptedPrivacyLaw17213)
             .Equal(true)
             .WithMessage("Debes aceptar el Acuerdo de Privacidad y Consentimiento Médico (Ley 172-13).");
+        RuleFor(x => x.TreatmentId)
+            .NotEmpty()
+            .WithMessage("Debes seleccionar un procedimiento para agendar tu primera cita.");
+        RuleFor(x => x.ScheduledAt)
+            .Must(x => x > DateTimeOffset.UtcNow.AddHours(2))
+            .WithMessage("La cita debe agendarse con al menos 2 horas de anticipación.");
+        RuleFor(x => x.DepositBankName)
+            .MaximumLength(80);
+    }
+}
+
+public sealed class VerifyRegistrationOtpValidator : AbstractValidator<VerifyRegistrationOtpCommand>
+{
+    public VerifyRegistrationOtpValidator()
+    {
+        RuleFor(x => x.FullName)
+            .NotEmpty()
+            .WithMessage("El nombre completo es obligatorio.")
+            .MaximumLength(150);
+        RuleFor(x => x.Phone)
+            .NotEmpty()
+            .Must(p => PatientPhone.Normalize(p).Length is >= 8 and <= 15)
+            .WithMessage("El número de teléfono no es válido.");
+        RuleFor(x => x.DocumentId)
+            .MaximumLength(30);
+        RuleFor(x => x.Email)
+            .NotEmpty()
+            .EmailAddress()
+            .WithMessage("El correo electrónico no es válido.")
+            .MaximumLength(150);
+        RuleFor(x => x.AcceptedPrivacyLaw17213)
+            .Equal(true)
+            .WithMessage("Debes aceptar el Acuerdo de Privacidad y Consentimiento Médico (Ley 172-13).");
+        RuleFor(x => x.Code)
+            .NotEmpty()
+            .Must(c => new string(c.Where(char.IsDigit).ToArray()).Length == 6)
+            .WithMessage("Ingresa el código de 6 dígitos.");
+        RuleFor(x => x.TreatmentId)
+            .NotEmpty()
+            .WithMessage("Debes seleccionar un procedimiento para agendar tu primera cita.");
+        RuleFor(x => x.ScheduledAt)
+            .Must(x => x > DateTimeOffset.UtcNow.AddHours(2))
+            .WithMessage("La cita debe agendarse con al menos 2 horas de anticipación.");
+        RuleFor(x => x.DepositBankName)
+            .MaximumLength(80);
     }
 }
 

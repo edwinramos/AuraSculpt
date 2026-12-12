@@ -1,4 +1,5 @@
 using AuraSculpt.Application.Abstractions;
+using AuraSculpt.Application.Common;
 using AuraSculpt.Domain.Appointments;
 using AuraSculpt.Domain.BankAccounts;
 using AuraSculpt.Domain.Treatments;
@@ -196,7 +197,7 @@ public sealed class BookPortalAppointmentValidator : AbstractValidator<BookPorta
     }
 }
 
-public sealed class BookPortalAppointmentHandler(IAppDbContext db)
+public sealed class BookPortalAppointmentHandler(IAppDbContext db, BusinessMetrics metrics)
     : IRequestHandler<BookPortalAppointmentCommand, PatientAppointmentDto>
 {
     public async Task<PatientAppointmentDto> Handle(BookPortalAppointmentCommand c, CancellationToken ct)
@@ -206,18 +207,43 @@ public sealed class BookPortalAppointmentHandler(IAppDbContext db)
         if (!patient.AcceptedPrivacyLaw17213)
             throw new ValidationException("Debes aceptar el Acuerdo de Privacidad y Consentimiento Médico para agendar.");
 
-        var treatment = await db.Treatments.FirstOrDefaultAsync(t => t.Id == c.TreatmentId, ct)
+        DepositVoucherRules.Validate(c.Voucher);
+        var treatment = await PortalBookingRules.ValidateBookingAsync(
+            db, c.TreatmentId, c.ScheduledAt, c.Voucher is not null, ct);
+
+        var appointment = await PortalBookingRules.StageAppointmentAsync(
+            db, patient.Id, treatment, c.ScheduledAt, c.DepositBankName, c.Voucher, ct);
+
+        await db.SaveChangesAsync(ct);
+        metrics.AppointmentCreated();
+
+        return ListMyAppointmentsHandler.Map(appointment, treatment.Name, c.Voucher is not null);
+    }
+}
+
+internal static class PortalBookingRules
+{
+    public static async Task<Treatment> ValidateBookingAsync(
+        IAppDbContext db,
+        Guid treatmentId,
+        DateTimeOffset scheduledAt,
+        bool hasVoucher,
+        CancellationToken ct)
+    {
+        if (scheduledAt <= DateTimeOffset.UtcNow.AddHours(2))
+            throw new ValidationException("La cita debe agendarse con al menos 2 horas de anticipación.");
+
+        var treatment = await db.Treatments.FirstOrDefaultAsync(t => t.Id == treatmentId, ct)
             ?? throw new ValidationException("El tratamiento seleccionado no existe.");
         if (!treatment.IsActive)
             throw new ValidationException($"El procedimiento '{treatment.Name}' no admite nuevas citas.");
 
         // Las consultas (pago 100%) no se crean sin su comprobante.
-        if (treatment.DepositPercentage == 100 && c.Voucher is null)
+        if (treatment.DepositPercentage == 100 && !hasVoucher)
             throw new ValidationException("Las consultas requieren adjuntar el comprobante de pago completo para agendar.");
-        DepositVoucherRules.Validate(c.Voucher);
 
         // Npgsql solo acepta DateTimeOffset en UTC en parámetros SQL.
-        var requestedAt = c.ScheduledAt.ToUniversalTime();
+        var requestedAt = scheduledAt.ToUniversalTime();
 
         // Revalidamos en servidor: aunque el formulario muestre solo huecos libres,
         // otra cita pudo tomar ese horario mientras el paciente completaba el formulario.
@@ -240,6 +266,20 @@ public sealed class BookPortalAppointmentHandler(IAppDbContext db)
         if (occupied)
             throw new ValidationException("Ese horario ya fue tomado. Elige otro de la agenda disponible.");
 
+        return treatment;
+    }
+
+    public static async Task<Appointment> StageAppointmentAsync(
+        IAppDbContext db,
+        Guid patientId,
+        Treatment treatment,
+        DateTimeOffset scheduledAt,
+        string? depositBankName,
+        VoucherUpload? voucher,
+        CancellationToken ct)
+    {
+        var requestedAt = scheduledAt.ToUniversalTime();
+
         // Correlativo basado en el último código real (evita duplicados si se borran citas).
         var lastCode = await db.Appointments
             .AsNoTracking()
@@ -255,22 +295,20 @@ public sealed class BookPortalAppointmentHandler(IAppDbContext db)
 
         var appointment = Appointment.Create(
             $"#AS-2026-{nextNumber}",
-            patient.Id, treatment.Id, requestedAt, null,
-            treatment.PriceDop, c.DepositBankName, null, null,
+            patientId, treatment.Id, requestedAt, null,
+            treatment.PriceDop, depositBankName, null, null,
             treatment.GetDefaultLabsList(), treatment.DepositPercentage);
 
-        if (c.Voucher is not null)
+        if (voucher is not null)
         {
             // El Id se genera en la entidad antes de guardar (Guid.CreateVersion7).
             appointment.SetDepositVoucher($"/api/appointments/{appointment.Id}/voucher");
             db.AppointmentVouchers.Add(AppointmentVoucher.Create(
-                appointment.Id, c.Voucher.FileName, c.Voucher.ContentType, c.Voucher.Data));
+                appointment.Id, voucher.FileName, voucher.ContentType, voucher.Data));
         }
 
         db.Appointments.Add(appointment);
-        await db.SaveChangesAsync(ct);
-
-        return ListMyAppointmentsHandler.Map(appointment, treatment.Name, c.Voucher is not null);
+        return appointment;
     }
 }
 

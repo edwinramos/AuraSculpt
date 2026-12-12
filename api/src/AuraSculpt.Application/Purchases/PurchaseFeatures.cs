@@ -1,6 +1,7 @@
 using AuraSculpt.Application.Abstractions;
 using AuraSculpt.Domain.Purchases;
 using FluentValidation;
+using AuraSculpt.Application.Common;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -77,7 +78,7 @@ public sealed class RegisterSupplierPurchaseValidator : AbstractValidator<Regist
     }
 }
 
-public sealed class RegisterSupplierPurchaseHandler(IAppDbContext db)
+public sealed class RegisterSupplierPurchaseHandler(IAppDbContext db, BusinessMetrics metrics)
     : IRequestHandler<RegisterSupplierPurchaseCommand, SupplierPurchaseDto>
 {
     private const decimal UsdToDopRate = 60.0m;
@@ -102,6 +103,7 @@ public sealed class RegisterSupplierPurchaseHandler(IAppDbContext db)
 
             domainItems.Add(SupplierPurchaseItem.Create(
                 supply.Id, supply.Name, line.LotNumber, line.ExpiryDate, line.Quantity, line.UnitCost));
+            metrics.InventoryReceiptLine();
 
             impacts.Add(new StockImpactPreviewDto(
                 supply.Id, supply.Name, prevStock, supply.StockQuantity, supply.UnitCostUsd));
@@ -114,6 +116,7 @@ public sealed class RegisterSupplierPurchaseHandler(IAppDbContext db)
 
         db.SupplierPurchases.Add(purchase);
         await db.SaveChangesAsync(ct);
+        metrics.PurchaseCreated();
 
         return MapDto(purchase, impacts);
     }
@@ -169,7 +172,7 @@ public sealed record UpdateSupplierPurchaseCommand(
     string? InvoicePhotoUrl,
     IReadOnlyList<PurchaseItemInput> Items) : IRequest<SupplierPurchaseDto?>;
 
-public sealed class UpdateSupplierPurchaseHandler(IAppDbContext db)
+public sealed class UpdateSupplierPurchaseHandler(IAppDbContext db, BusinessMetrics metrics)
     : IRequestHandler<UpdateSupplierPurchaseCommand, SupplierPurchaseDto?>
 {
     public async Task<SupplierPurchaseDto?> Handle(UpdateSupplierPurchaseCommand c, CancellationToken ct)
@@ -204,6 +207,9 @@ public sealed class UpdateSupplierPurchaseHandler(IAppDbContext db)
         {
             if (supplies.TryGetValue(oldItem.MedicalSupplyId, out var oldSupply))
             {
+                if (oldSupply.StockQuantity < oldItem.Quantity)
+                    metrics.StockShortage();
+
                 oldSupply.DeductStock(oldItem.Quantity);
             }
         }
@@ -225,6 +231,7 @@ public sealed class UpdateSupplierPurchaseHandler(IAppDbContext db)
 
             domainItems.Add(SupplierPurchaseItem.Create(
                 supply.Id, supply.Name, line.LotNumber, line.ExpiryDate, line.Quantity, line.UnitCost));
+            metrics.InventoryReceiptLine();
 
             impacts.Add(new StockImpactPreviewDto(
                 supply.Id, supply.Name, prevStock, supply.StockQuantity, supply.UnitCostUsd));
@@ -234,15 +241,15 @@ public sealed class UpdateSupplierPurchaseHandler(IAppDbContext db)
             c.SupplierName, c.InvoiceNumber, c.PurchaseDate,
             c.PaymentTerm, c.DueDate, c.Currency, c.ApplyItbis,
             c.InvoicePhotoUrl, domainItems);
-
         await db.SaveChangesAsync(ct);
+        metrics.PurchaseUpdated();
         return RegisterSupplierPurchaseHandler.MapDto(purchase, impacts);
     }
 }
 
 public sealed record MarkPurchasePaidCommand(Guid PurchaseId) : IRequest<SupplierPurchaseDto?>;
 
-public sealed class MarkPurchasePaidHandler(IAppDbContext db)
+public sealed class MarkPurchasePaidHandler(IAppDbContext db, BusinessMetrics metrics)
     : IRequestHandler<MarkPurchasePaidCommand, SupplierPurchaseDto?>
 {
     public async Task<SupplierPurchaseDto?> Handle(MarkPurchasePaidCommand c, CancellationToken ct)
@@ -264,6 +271,7 @@ public sealed class MarkPurchasePaidHandler(IAppDbContext db)
         }
         purchase.MarkAsPaid();
         await db.SaveChangesAsync(ct);
+        metrics.PurchasePaid();
         return RegisterSupplierPurchaseHandler.MapDto(purchase, []);
     }
 }

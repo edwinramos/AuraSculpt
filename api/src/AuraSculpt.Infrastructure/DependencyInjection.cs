@@ -16,10 +16,13 @@ public static class DependencyInjection
         var connectionString = config.GetConnectionString("Postgres")
             ?? throw new InvalidOperationException("Falta ConnectionStrings:Postgres");
 
-        services.AddDbContext<AppDbContext>(o => o
+        services.AddDbContext<AppDbContext>((sp, o) => o
             .UseNpgsql(connectionString, npgsql => npgsql.MigrationsHistoryTable("__ef_migrations"))
-            .UseSnakeCaseNamingConvention());
+            .UseSnakeCaseNamingConvention()
+            .AddInterceptors(sp.GetRequiredService<AuditSaveChangesInterceptor>()));
 
+        services.AddScoped<AuditSaveChangesInterceptor>();
+        services.AddScoped<IAuditWriter, AuditWriter>();
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
         services.AddScoped<AuthService>();
         services.AddSingleton<IPatientTokenService, PatientTokenService>();

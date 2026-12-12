@@ -26,6 +26,10 @@ export interface OtpChallenge {
   maskedEmail: string;
 }
 
+export interface RegisterAndBookResult extends PatientSession {
+  appointment: PatientAppointment;
+}
+
 export interface PatientAppointment {
   id: string;
   code: string;
@@ -133,6 +137,10 @@ export const api = {
     email: string;
     acceptedPrivacyLaw17213: boolean;
     allowsSocialMediaPhotos?: boolean;
+    treatmentId: string;
+    scheduledAt: string;
+    depositBankName?: string;
+    hasVoucher?: boolean;
   }) => request<OtpChallenge>('/patient-portal/auth/register/otp/request', {
     method: 'POST', body: JSON.stringify(payload),
   }),
@@ -140,6 +148,35 @@ export const api = {
     request<PatientSession>('/patient-portal/auth/otp/verify', {
       method: 'POST', body: JSON.stringify({ phone, email, code }),
     }),
+  verifyRegistrationOtp: (payload: {
+    fullName: string;
+    phone: string;
+    documentId?: string;
+    email: string;
+    acceptedPrivacyLaw17213: boolean;
+    allowsSocialMediaPhotos?: boolean;
+    code: string;
+    treatmentId: string;
+    scheduledAt: string;
+    depositBankName?: string;
+    voucher?: File;
+  }) => {
+    const form = new FormData();
+    form.append('fullName', payload.fullName);
+    form.append('phone', payload.phone);
+    if (payload.documentId) form.append('documentId', payload.documentId);
+    form.append('email', payload.email);
+    form.append('acceptedPrivacyLaw17213', String(payload.acceptedPrivacyLaw17213));
+    form.append('allowsSocialMediaPhotos', String(!!payload.allowsSocialMediaPhotos));
+    form.append('code', payload.code);
+    form.append('treatmentId', payload.treatmentId);
+    form.append('scheduledAt', payload.scheduledAt);
+    if (payload.depositBankName) form.append('depositBankName', payload.depositBankName);
+    if (payload.voucher) form.append('voucher', payload.voucher);
+    return request<RegisterAndBookResult>('/patient-portal/auth/register/verify', {
+      method: 'POST', body: form,
+    });
+  },
   me: () => request<PatientProfile>('/patient-portal/me'),
   appointments: () => request<PatientAppointment[]>('/patient-portal/appointments'),
   treatments: () => request<PatientTreatment[]>('/patient-portal/treatments'),

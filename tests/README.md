@@ -2,7 +2,7 @@
 
 ## Estado actual
 
-- **26 pruebas** en total: **9 de dominio** y **17 de integración de la API**.
+- **30 pruebas** en total: **9 de dominio** y **21 de integración de la API**.
 - Las de integración usan PostgreSQL real, EF Core con migraciones, JWT y los endpoints HTTP; el envío de correo es un fake, así que no se necesita Resend ni internet.
 - El banco de pruebas se resetea por test con Respawn; no se tocan datos de clínicas.
 - Cobertura: `coverlet.collector` está configurado y la CI publica los archivos `.trx` y `coverage.cobertura.xml` como artefacto.
@@ -28,6 +28,7 @@
 | Cita con tratamiento inexistente → 400 | 1 |
 | Compra: stock, ITBIS, pago y que una compra pagada no se vuelve a pagar | 1 |
 | Validador de configuración de producción (válida y valores de ejemplo) | 5 |
+| Auditoría y métricas (ciclo de vida cita/compra, OTP/login, lectura de voucher, `/metrics`) | 4 |
 
 ## Requisitos
 
@@ -90,6 +91,8 @@ Se ejecutan sin base de datos y validan reglas puras:
 - Cita de 10 000 DOP con 50% de abono: 5 000/5 000; verificar; cerrar con 2 vialidades; stock 5→3; libro diario con 5 000 de abono, 5 000 de saldo, 2 vials y 20 USD de costo.
 - Compra a 30 días: 4 × 10 = 40, ITBIS 7,20, total 47,20; stock 0→4; marcar pagada; repetir devuelve 400.
 - Validador de producción rechaza JWT de desarrollo, CORS localhost, clave de Resend de ejemplo y conexión con `cambia-esto`.
+- Auditoría append-only: ciclo de vida de cita/compra con actor Admin, login fallido/exitoso, OTP solicitud/verificación fallida/verificación, lectura de voucher por staff y `/metrics`; los eventos no contienen PII.
+- El middleware `AuditSensitiveReadMiddleware` audita `GET` de vouchers 200 con el actor y el canal; si la escritura falla, la lectura se completa y se incrementa `audit_write_failures_total`.
 
 ## Notas de comportamiento
 

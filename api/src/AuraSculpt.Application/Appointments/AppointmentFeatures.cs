@@ -2,6 +2,7 @@ using AuraSculpt.Application.Abstractions;
 using AuraSculpt.Domain.Appointments;
 using AuraSculpt.Domain.Patients;
 using FluentValidation;
+using AuraSculpt.Application.Common;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -168,7 +169,7 @@ public sealed class BookAppointmentValidator : AbstractValidator<BookAppointment
     }
 }
 
-public sealed class BookAppointmentHandler(IAppDbContext db)
+public sealed class BookAppointmentHandler(IAppDbContext db, BusinessMetrics metrics)
     : IRequestHandler<BookAppointmentCommand, AppointmentDto>
 {
     public async Task<AppointmentDto> Handle(BookAppointmentCommand c, CancellationToken ct)
@@ -206,6 +207,7 @@ public sealed class BookAppointmentHandler(IAppDbContext db)
 
         db.Appointments.Add(appointment);
         await db.SaveChangesAsync(ct);
+        metrics.AppointmentCreated();
 
         return ListAppointmentsHandler.MapDto(
             appointment, patient, treatment.Name, treatment.AnesthesiaLeadMinutes);
@@ -278,7 +280,7 @@ public sealed record VerifyAppointmentDepositCommand(
     string? DepositBankName = null,
     string? DepositReference = null) : IRequest<AppointmentDto?>;
 
-public sealed class VerifyAppointmentDepositHandler(IAppDbContext db)
+public sealed class VerifyAppointmentDepositHandler(IAppDbContext db, BusinessMetrics metrics)
     : IRequestHandler<VerifyAppointmentDepositCommand, AppointmentDto?>
 {
     public async Task<AppointmentDto?> Handle(VerifyAppointmentDepositCommand c, CancellationToken ct)
@@ -290,6 +292,7 @@ public sealed class VerifyAppointmentDepositHandler(IAppDbContext db)
 
         appt.VerifyDeposit(c.DepositBankName, c.DepositReference);
         await db.SaveChangesAsync(ct);
+        metrics.DepositVerified();
 
         var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == appt.PatientId, ct);
         var treatment = await db.Treatments.AsNoTracking().FirstOrDefaultAsync(t => t.Id == appt.TreatmentId, ct);
@@ -386,7 +389,7 @@ public sealed record CompleteAppointmentCommand(
     PaymentMethod BalancePaymentMethod,
     IReadOnlyList<SupplyConsumptionInput> SuppliesConsumed) : IRequest<AppointmentDto?>;
 
-public sealed class CompleteAppointmentHandler(IAppDbContext db)
+public sealed class CompleteAppointmentHandler(IAppDbContext db, BusinessMetrics metrics)
     : IRequestHandler<CompleteAppointmentCommand, AppointmentDto?>
 {
     public async Task<AppointmentDto?> Handle(CompleteAppointmentCommand c, CancellationToken ct)
@@ -407,14 +410,19 @@ public sealed class CompleteAppointmentHandler(IAppDbContext db)
             if (!supplies.TryGetValue(item.MedicalSupplyId, out var supply))
                 throw new ValidationException($"No existe el insumo médico con ID {item.MedicalSupplyId}");
 
+            if (supply.StockQuantity < item.QuantityUsed)
+                metrics.StockShortage();
+
             supply.DeductStock(item.QuantityUsed);
             usages.Add(AppointmentSupplyUsage.Create(
                 supply.Id, supply.Name, supply.CurrentLotNumber ?? "S/L",
                 item.QuantityUsed, supply.UnitCostUsd));
+            metrics.InventoryUsageLine();
         }
 
         appt.CompleteAndSettleBalance(c.BalancePaymentMethod, usages);
         await db.SaveChangesAsync(ct);
+        metrics.AppointmentCompleted();
 
         var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == appt.PatientId, ct);
         var treatment = await db.Treatments.AsNoTracking().FirstOrDefaultAsync(t => t.Id == appt.TreatmentId, ct);

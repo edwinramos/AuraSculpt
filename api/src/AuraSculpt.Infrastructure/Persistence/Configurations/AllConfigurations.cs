@@ -47,6 +47,7 @@ internal sealed class EmailOtpConfiguration : IEntityTypeConfiguration<EmailOtp>
         b.ToTable("email_otps");
         b.HasKey(x => x.Id);
         b.Property(x => x.Id).ValueGeneratedNever();
+        b.Property(x => x.Purpose).HasConversion<string>().HasMaxLength(20).HasDefaultValue(OtpPurpose.Login).HasSentinel((OtpPurpose)0).IsRequired();
         b.Property(x => x.Phone).HasMaxLength(30).IsRequired();
         b.Property(x => x.Email).HasMaxLength(150).IsRequired();
         b.Property(x => x.CodeHash).HasMaxLength(64).IsRequired();
@@ -56,6 +57,7 @@ internal sealed class EmailOtpConfiguration : IEntityTypeConfiguration<EmailOtp>
         b.HasOne<Patient>()
             .WithMany()
             .HasForeignKey(x => x.PatientId)
+            .IsRequired(false)
             .OnDelete(DeleteBehavior.Cascade);
         b.HasIndex(x => new { x.Phone, x.Email, x.CreatedAt });
     }

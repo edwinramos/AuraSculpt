@@ -24,3 +24,12 @@ public sealed class VerifyOtpHandler(EmailOtpService service)
     public Task<PatientSessionDto> Handle(VerifyOtpCommand request, CancellationToken ct)
         => service.VerifyAsync(request.Phone, request.Email, request.Code, ct);
 }
+
+public sealed class VerifyRegistrationOtpHandler(EmailOtpService service)
+    : IRequestHandler<VerifyRegistrationOtpCommand, RegisterAndBookResultDto>
+{
+    public Task<RegisterAndBookResultDto> Handle(
+        VerifyRegistrationOtpCommand request,
+        CancellationToken ct)
+        => service.VerifyRegistrationAndBookAsync(request, ct);
+}
