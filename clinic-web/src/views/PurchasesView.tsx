@@ -884,7 +884,7 @@ export const PurchasesView: React.FC<Props> = ({
                   {/* File upload with drag & drop + OCR */}
                   <div className="space-y-3">
                     <div
-                      className={`border-2 border-dashed rounded-xl p-4 transition-colors ${
+                      className={`border-2 border-dashed rounded-xl p-4 transition-colors cursor-pointer ${
                         ocrProcessing
                           ? 'border-primary bg-primary/5 animate-pulse'
                           : 'border-primary/40 bg-emerald-50/40 hover:border-primary hover:bg-primary/5'
@@ -897,7 +897,8 @@ export const PurchasesView: React.FC<Props> = ({
                         if (file) handleInvoiceOcr(file);
                       }}
                       onClick={(e) => {
-                        if (e.target === e.currentTarget || (e.target as HTMLElement).classList.contains('drop-zone')) {
+                        // Only trigger file picker if not clicking the "Limpiar" button
+                        if (!(e.target as HTMLElement).closest('button')) {
                           const input = document.createElement('input');
                           input.type = 'file';
                           input.accept = 'image/jpeg,image/png,image/webp,application/pdf';
@@ -1007,17 +1008,6 @@ export const PurchasesView: React.FC<Props> = ({
                       </div>
                     )}
 
-                    {/* Traditional URL input (fallback) */}
-                    <div className="border border-outline-variant/30 rounded-xl p-3">
-                      <div className="font-bold text-xs text-on-surface-variant mb-1">O ingresa URL manual del respaldo</div>
-                      <input
-                        type="text"
-                        value={invoicePhotoUrl}
-                        onChange={(e) => setInvoicePhotoUrl(e.target.value)}
-                        placeholder="https://.../factura.jpg o ruta local"
-                        className="mono text-on-surface-variant bg-transparent border-b border-outline-variant/40 w-full"
-                      />
-                    </div>
                   </div>
                 </div>
               </div>
