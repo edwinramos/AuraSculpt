@@ -56,35 +56,55 @@ export const PurchasesView: React.FC<Props> = ({
   const [ocrError, setOcrError] = useState<string | null>(null);
   const [ocrResult, setOcrResult] = useState<InvoiceOcrResult | null>(null);
 
-  const notify = (msg: string) => {
+  const notify = useCallback((msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(null), 5000);
-  };
+  }, []);
 
-  // OCR handler: upload invoice image and auto-fill form
+  // OCR handler: reset form fields, upload invoice image, and replace supplies with invoice lines
   const handleInvoiceOcr = useCallback(async (file: File) => {
+    const hadExistingLines = lines.length > 0;
     setOcrProcessing(true);
     setOcrError(null);
     setOcrResult(null);
+
+    // Resetear todos los campos del formulario al subir una nueva factura
+    setSupplierName('');
+    setInvoiceNumber('');
+    setPurchaseDate('');
+    setPaymentTerm('Cash');
+    setDueDate('');
+    setCurrency('USD');
+    setApplyItbis(true);
+    setInvoicePhotoUrl('');
+    setLines([]);
+
     try {
       const result = await api.processInvoiceOcr(file);
       setOcrResult(result);
-      
-      // Auto-fill form fields from OCR result
-      if (result.supplierName) setSupplierName(result.supplierName);
-      if (result.invoiceNumber) setInvoiceNumber(result.invoiceNumber);
-      if (result.purchaseDate) setPurchaseDate(result.purchaseDate);
-      if (result.currency) setCurrency(result.currency);
-      
-      // If OCR detected lines, populate the product lines
+
+      // Llenar únicamente con los datos extraídos de la nueva factura
+      setSupplierName(result.supplierName ?? '');
+      setInvoiceNumber(result.invoiceNumber ?? '');
+      setPurchaseDate(result.purchaseDate ?? '');
+      setCurrency(result.currency || 'USD');
+      setApplyItbis(
+        result.subtotal && result.subtotal > 0 ? (result.taxItbis ?? 0) > 0 : true
+      );
+      setInvoicePhotoUrl(file.name);
+
+      // Reemplazar los insumos por los que vienen en la factura
       if (result.lines && result.lines.length > 0) {
         const newLines: LineDraft[] = result.lines.map((ocrLine) => {
-          // Try to match the supply name to existing supplies
-          const matchedSupply = supplies.find(
-            (s) => s.name.toLowerCase().includes(ocrLine.supplyName?.toLowerCase() ?? '') ||
-                   ocrLine.supplyName?.toLowerCase().includes(s.name.toLowerCase())
-          );
-          
+          const needle = ocrLine.supplyName?.trim().toLowerCase() ?? '';
+          const matchedSupply = needle
+            ? supplies.find(
+                (s) =>
+                  s.name.toLowerCase().includes(needle) ||
+                  needle.includes(s.name.toLowerCase())
+              )
+            : undefined;
+
           return {
             medicalSupplyId: matchedSupply?.id ?? supplies[0]?.id ?? '',
             lotNumber: ocrLine.lotNumber ?? `#LOTE-${Date.now().toString(36).toUpperCase()}`,
@@ -93,16 +113,17 @@ export const PurchasesView: React.FC<Props> = ({
             unitCost: ocrLine.unitCost ?? matchedSupply?.unitCostUsd ?? 0,
           };
         });
-        
-        // Merge with existing lines (add new ones, don't duplicate by supplyId)
-        setLines((prev) => {
-          const existingIds = new Set(prev.map((l) => l.medicalSupplyId));
-          const uniqueNew = newLines.filter((l) => !existingIds.has(l.medicalSupplyId) && l.medicalSupplyId);
-          return [...prev, ...uniqueNew];
-        });
+
+        setLines(newLines);
+      } else {
+        setLines([]);
       }
-      
-      notify('✅ Factura procesada: datos extraídos y formulario auto-completado');
+
+      notify(
+        hadExistingLines
+          ? '✅ Factura procesada: campos reiniciados y los insumos anteriores fueron reemplazados por los de la factura'
+          : '✅ Factura procesada: datos extraídos y formulario completado'
+      );
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Error al procesar la factura';
       setOcrError(msg);
@@ -110,7 +131,7 @@ export const PurchasesView: React.FC<Props> = ({
     } finally {
       setOcrProcessing(false);
     }
-  }, [supplies, notify]);
+  }, [supplies, lines.length, notify]);
 
   // Clear OCR result
   const clearOcrResult = () => {
@@ -131,6 +152,8 @@ export const PurchasesView: React.FC<Props> = ({
     setApplyItbis(true);
     setInvoicePhotoUrl('');
     setLines([]);
+    setOcrResult(null);
+    setOcrError(null);
     setShowPurchaseModal(true);
   };
 
@@ -141,11 +164,13 @@ export const PurchasesView: React.FC<Props> = ({
       return;
     }
     setEditingPurchase(p);
+    setOcrResult(null);
+    setOcrError(null);
     setSupplierName(p.supplierName);
     setInvoiceNumber(p.invoiceNumber);
     setPurchaseDate(p.purchaseDate);
     setPaymentTerm(p.paymentTerm);
-    setDueDate(p.dueDate ?? '2026-12-24');
+    setDueDate(p.dueDate ?? '');
     setCurrency(p.currency);
     setApplyItbis(p.taxItbis > 0);
     setInvoicePhotoUrl(p.invoicePhotoUrl ?? '');
@@ -897,6 +922,9 @@ export const PurchasesView: React.FC<Props> = ({
                               <div className="text-on-surface-variant">
                                 Arrastra aquí o haz clic para seleccionar · Auto-llena proveedor, NCF, fecha, productos y totales
                               </div>
+                              <div className="mt-1 text-[11px] font-medium text-amber-800">
+                                Al subir una factura se reinician los campos del formulario; si había insumos agregados, serán reemplazados por los de la factura.
+                              </div>
                             </>
                           )}
                         </div>
@@ -912,6 +940,17 @@ export const PurchasesView: React.FC<Props> = ({
                         )}
                       </div>
                     </div>
+
+                    {lines.length > 0 && !ocrProcessing && (
+                      <div className="bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 text-[11px] text-amber-900 flex items-center gap-2">
+                        <span className="material-symbols-outlined text-sm text-amber-700 shrink-0">
+                          warning
+                        </span>
+                        <span>
+                          Si había insumos agregados (<b>{lines.length}</b> en la lista actual), al subir una factura se reiniciarán los campos y se reemplazarán por lo que hay en la factura.
+                        </span>
+                      </div>
+                    )}
 
                     {/* OCR Result Preview */}
                     {ocrResult && (
