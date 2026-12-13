@@ -178,17 +178,11 @@ export const BookAppointmentView: React.FC<{
 }> = ({ treatments, cabins = [], patients, preselectedPatientId, onBack, onCreated }) => {
   const preselected = patients.find((p) => p.id === preselectedPatientId) ?? null;
   const [mode, setMode] = useState<'existing' | 'new'>(preselected ? 'existing' : 'new');
-  const [patientDocumentId, setPatientDocumentId] = useState(
-    preselected?.documentId ?? '001-2410982-1'
-  );
-  const [patientFullName, setPatientFullName] = useState(
-    preselected?.fullName ?? 'Valeria Despradel'
-  );
-  const [patientWhatsAppPhone, setPatientWhatsAppPhone] = useState(
-    preselected?.whatsAppPhone ?? '18095550311'
-  );
+  const [patientDocumentId, setPatientDocumentId] = useState(preselected?.documentId ?? '');
+  const [patientFullName, setPatientFullName] = useState(preselected?.fullName ?? '');
+  const [patientWhatsAppPhone, setPatientWhatsAppPhone] = useState(preselected?.whatsAppPhone ?? '');
   const [allowsSocialMediaPhotos, setAllowsSocialMediaPhotos] = useState(
-    preselected?.allowsSocialMediaPhotos ?? true
+    preselected?.allowsSocialMediaPhotos ?? false
   );
   const activeTreatments = treatments.filter((t) => t.isActive);
   const activeCabins =
@@ -198,10 +192,10 @@ export const BookAppointmentView: React.FC<{
   const defaultProcedureCabin =
     activeCabins.find((c) => c !== 'Consultorio') ?? activeCabins[0] ?? 'Cabina 1';
 
-  const [treatmentId, setTreatmentId] = useState(activeTreatments[0]?.id ?? '');
+  const [treatmentId, setTreatmentId] = useState('');
   const [scheduledDate, setScheduledDate] = useState(() => toLocalDateTimeInputs().date);
-  const [scheduledTime, setScheduledTime] = useState('10:00');
-  const [cabinName, setCabinName] = useState(defaultProcedureCabin);
+  const [scheduledTime, setScheduledTime] = useState('');
+  const [cabinName, setCabinName] = useState('');
   const [saving, setSaving] = useState(false);
 
   const selectedTreatment =
@@ -521,12 +515,12 @@ export const CatalogAndBanksView: React.FC<{
   };
 
   const [showBankModal, setShowBankModal] = useState(false);
-  const [bankName, setBankName] = useState('Scotiabank RD');
-  const [accountNumber, setAccountNumber] = useState('440-881920-1');
+  const [bankName, setBankName] = useState('');
+  const [accountNumber, setAccountNumber] = useState('');
   const [accountType, setAccountType] = useState('Corriente');
   const [currency, setCurrency] = useState<'DOP' | 'USD'>('DOP');
-  const [holderName, setHolderName] = useState('DR. MILTON HERRERA SRL');
-  const [holderDocument, setHolderDocument] = useState('131-98211-4');
+  const [holderName, setHolderName] = useState('');
+  const [holderDocument, setHolderDocument] = useState('');
 
   // Modal de crear / editar procedimiento
   const [showTreatmentModal, setShowTreatmentModal] = useState(false);
@@ -534,12 +528,10 @@ export const CatalogAndBanksView: React.FC<{
   const [savingTreatment, setSavingTreatment] = useState(false);
   const [tName, setTName] = useState('');
   const [tDesc, setTDesc] = useState('');
-  const [tCategory, setTCategory] = useState<string>(
-    categories[0]?.name ?? 'Ácido Hialurónico'
-  );
-  const [tDuration, setTDuration] = useState(45);
-  const [tAnesthesia, setTAnesthesia] = useState(20);
-  const [tPrice, setTPrice] = useState(35000);
+  const [tCategory, setTCategory] = useState<string>(categories[0]?.name ?? '');
+  const [tDuration, setTDuration] = useState(0);
+  const [tAnesthesia, setTAnesthesia] = useState(0);
+  const [tPrice, setTPrice] = useState(0);
   const [tDepositPercentage, setTDepositPercentage] = useState<50 | 100>(50);
 
   // Modal de nueva categoría

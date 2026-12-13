@@ -20,22 +20,37 @@ export const InventoryAndPurchasesView: React.FC<Props> = ({
   >(null);
 
   const [newSupply, setNewSupply] = useState({
-    code: 'SC',
-    name: 'Sculptra (Ácido Poli-L-Láctico)',
+    code: '',
+    name: '',
     category: 'Biostimulator' as MedicalSupplyDto['category'],
     unitName: 'viales',
-    storageLocation: 'Refrigerador A',
-    preferredSupplier: 'Galderma RD',
-    currentLotNumber: '#SC-4010',
-    currentLotExpiry: '2028-05-30',
-    initialStock: 2,
-    minStockThreshold: 3,
-    unitCostUsd: 195,
-    patientPriceUsd: 620,
+    storageLocation: '',
+    preferredSupplier: '',
+    currentLotNumber: '',
+    currentLotExpiry: '',
+    initialStock: 0,
+    minStockThreshold: 0,
+    unitCostUsd: 0,
+    patientPriceUsd: 0,
   });
 
   const handleOpenNewSupplyModal = (cb?: (s: MedicalSupplyDto) => void) => {
     setOnSupplyCreatedCallback(() => cb ?? null);
+    // Formulario limpio — sin datos dummy precargados
+    setNewSupply({
+      code: '',
+      name: '',
+      category: 'Biostimulator' as MedicalSupplyDto['category'],
+      unitName: 'viales',
+      storageLocation: '',
+      preferredSupplier: '',
+      currentLotNumber: '',
+      currentLotExpiry: '',
+      initialStock: 0,
+      minStockThreshold: 0,
+      unitCostUsd: 0,
+      patientPriceUsd: 0,
+    });
     setShowNewSupplyModal(true);
   };
 

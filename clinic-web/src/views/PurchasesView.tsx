@@ -38,14 +38,14 @@ export const PurchasesView: React.FC<Props> = ({
   const [searchQuery, setSearchQuery] = useState('');
 
   // Campos del formulario de Crear / Editar Compra dentro del Modal
-  const [supplierName, setSupplierName] = useState('Allergan Aesthetics (Distribuidor RD)');
-  const [invoiceNumber, setInvoiceNumber] = useState('B0100004522');
-  const [purchaseDate, setPurchaseDate] = useState('2026-11-24');
-  const [paymentTerm, setPaymentTerm] = useState<'Cash' | 'Credit30Days'>('Credit30Days');
-  const [dueDate, setDueDate] = useState('2026-12-24');
+  const [supplierName, setSupplierName] = useState('');
+  const [invoiceNumber, setInvoiceNumber] = useState('');
+  const [purchaseDate, setPurchaseDate] = useState('');
+  const [paymentTerm, setPaymentTerm] = useState<'Cash' | 'Credit30Days'>('Cash');
+  const [dueDate, setDueDate] = useState('');
   const [currency, setCurrency] = useState('USD');
   const [applyItbis, setApplyItbis] = useState(true);
-  const [invoicePhotoUrl, setInvoicePhotoUrl] = useState('factura_allergan_B0100004522.jpg');
+  const [invoicePhotoUrl, setInvoicePhotoUrl] = useState('');
   const [lines, setLines] = useState<LineDraft[]>([]);
 
   const [submitting, setSubmitting] = useState(false);
@@ -121,37 +121,16 @@ export const PurchasesView: React.FC<Props> = ({
   // Abrir Modal para CREAR nueva compra
   const openCreateModal = () => {
     setEditingPurchase(null);
-    setSupplierName('Allergan Aesthetics (Distribuidor RD)');
-    setInvoiceNumber(`B010000${4522 + purchases.length}`);
-    setPurchaseDate('2026-11-24');
-    setPaymentTerm('Credit30Days');
-    setDueDate('2026-12-24');
+    // Formulario limpio — sin datos dummy precargados
+    setSupplierName('');
+    setInvoiceNumber('');
+    setPurchaseDate('');
+    setPaymentTerm('Cash');
+    setDueDate('');
     setCurrency('USD');
     setApplyItbis(true);
-    setInvoicePhotoUrl(`factura_allergan_B010000${4522 + purchases.length}.jpg`);
-
-    const voluma = supplies.find((s) => s.code === 'JV') ?? supplies[0];
-    const botox = supplies.find((s) => s.code === 'BX') ?? supplies[1];
-    const initial: LineDraft[] = [];
-    if (voluma) {
-      initial.push({
-        medicalSupplyId: voluma.id,
-        lotNumber: '#JV-9120',
-        expiryDate: '2028-03-31',
-        quantity: 6,
-        unitCost: voluma.unitCostUsd,
-      });
-    }
-    if (botox) {
-      initial.push({
-        medicalSupplyId: botox.id,
-        lotNumber: '#BTX-5107',
-        expiryDate: '2028-01-31',
-        quantity: 4,
-        unitCost: botox.unitCostUsd,
-      });
-    }
-    setLines(initial);
+    setInvoicePhotoUrl('');
+    setLines([]);
     setShowPurchaseModal(true);
   };
 
@@ -601,18 +580,13 @@ export const PurchasesView: React.FC<Props> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
                     <div className="sm:col-span-2">
                       <label className="text-on-surface-variant font-medium">Proveedor</label>
-                      <select
+                      <input
+                        type="text"
                         value={supplierName}
                         onChange={(e) => setSupplierName(e.target.value)}
+                        placeholder="Nombre del proveedor"
                         className="mt-1 w-full border border-outline-variant/50 rounded-lg px-3 py-2 bg-surface-container-low/50 font-semibold"
-                      >
-                        <option value="Allergan Aesthetics (Distribuidor RD)">
-                          Allergan Aesthetics (Distribuidor RD)
-                        </option>
-                        <option value="Merz Aesthetics RD">Merz Aesthetics RD</option>
-                        <option value="Galderma Dominicana">Galderma Dominicana</option>
-                        <option value="SoftFil Medical">SoftFil Medical</option>
-                      </select>
+                      />
                     </div>
 
                     <div>

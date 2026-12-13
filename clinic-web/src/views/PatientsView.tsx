@@ -28,8 +28,8 @@ export const PatientsView: React.FC<Props> = ({
     fullName: '',
     whatsAppPhone: '',
     email: '',
-    acceptedPrivacyLaw17213: true,
-    allowsSocialMediaPhotos: true,
+    acceptedPrivacyLaw17213: false,
+    allowsSocialMediaPhotos: false,
   });
   const [saving, setSaving] = useState(false);
 
@@ -68,13 +68,14 @@ export const PatientsView: React.FC<Props> = ({
   );
 
   const openNewPatientModal = () => {
+    // Formulario limpio — sin datos dummy precargados
     setForm({
-      documentId: '001-2910482-9',
+      documentId: '',
       fullName: '',
-      whatsAppPhone: '1809555',
+      whatsAppPhone: '',
       email: '',
-      acceptedPrivacyLaw17213: true,
-      allowsSocialMediaPhotos: true,
+      acceptedPrivacyLaw17213: false,
+      allowsSocialMediaPhotos: false,
     });
     setShowModal(true);
   };

@@ -4,12 +4,6 @@ import { BookingFields, createInitialBookingDraft, useBookingSlots, type Booking
 import { COUNTRIES, composePhone, dialDigits, formatNational, splitPhone } from '../countries';
 import { Icon, money } from '../ui';
 
-const DEMO_NUMBERS = [
-  { name: 'Camila', phone: '18295550199' },
-  { name: 'Marcos', phone: '18095550241' },
-  { name: 'Ana Sofía', phone: '18095550412' },
-];
-
 export function LoginScreen({ onLogin }: {
   onLogin: (session: PatientSession, nextTab?: 'home' | 'appointments' | 'book') => Promise<void>;
 }) {
@@ -444,29 +438,6 @@ export function LoginScreen({ onLogin }: {
                 >
                   {busy ? <><Icon name="progress_activity" className="animate-spin text-lg" /> Enviando código…</> : <>Enviar código <Icon name="arrow_forward" className="text-lg" /></>}
                 </button>
-
-                {/* Demo numbers */}
-                <div className="mt-8 rounded-2xl border border-dashed border-outline-variant bg-surface-container-low px-4 py-3.5">
-                  <div className="mono text-[9px] uppercase tracking-[0.14em] text-on-surface-variant">
-                    Demo · toca un número para llenar
-                  </div>
-                  <div className="mt-2.5 flex flex-wrap gap-2">
-                    {DEMO_NUMBERS.map((d) => (
-                      <button
-                        key={d.phone}
-                        type="button"
-                        onClick={() => {
-                          setCountryCode('DO');
-                          setPhone(splitPhone(d.phone).national);
-                          setError(null);
-                        }}
-                        className="rounded-full border border-outline-variant bg-white px-3 py-1.5 text-[11px] font-medium text-on-surface-variant transition active:scale-95"
-                      >
-                        {d.name} · {formatNational(splitPhone(d.phone).national)}
-                      </button>
-                    ))}
-                  </div>
-                </div>
 
                 <div className="mt-6 flex items-start gap-2 text-[10px] leading-relaxed text-on-surface-variant">
                   <Icon name="lock" className="mt-0.5 text-sm text-primary" />
