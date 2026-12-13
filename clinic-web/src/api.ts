@@ -325,8 +325,10 @@ export function clearStoredSession(): void {
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const token = getStoredToken();
+  const isFormData = init?.body instanceof FormData;
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
+    // Solo forzar JSON si NO es FormData (el navegador necesita el boundary de multipart)
+    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(init?.headers as Record<string, string> | undefined),
   };
   if (token) {
