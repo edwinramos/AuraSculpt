@@ -178,6 +178,34 @@ public static class ClinicEndpoints
             return paid is null ? Results.NotFound() : Results.Ok(paid);
         });
 
+        // OCR endpoint for invoice auto-fill
+        group.MapPost("/ocr", async (HttpRequest req, ISender sender, CancellationToken ct) =>
+        {
+            if (!req.HasFormContentType)
+                return Results.BadRequest(new { message = "Se requiere multipart/form-data con archivo 'file'" });
+
+            var form = await req.ReadFormAsync(ct);
+            var file = form.Files["file"];
+            if (file is null || file.Length == 0)
+                return Results.BadRequest(new { message = "Archivo requerido (campo 'file')" });
+
+            // Validate file type
+            var allowedTypes = new[] { "image/jpeg", "image/png", "image/webp", "application/pdf" };
+            if (!allowedTypes.Contains(file.ContentType))
+                return Results.BadRequest(new { message = "Tipo de archivo no permitido. Use JPG, PNG, WebP o PDF." });
+
+            // Validate size (max 10MB)
+            if (file.Length > 10 * 1024 * 1024)
+                return Results.BadRequest(new { message = "Archivo demasiado grande (máx 10 MB)" });
+
+            var result = await sender.Send(new ProcessInvoiceOcrCommand(file), ct);
+            return Results.Ok(result);
+        })
+        .DisableAntiforgery()
+        .WithSummary("Procesa una factura escaneada/foto y extrae datos para auto-llenado")
+        .Produces<InvoiceOcrResult>()
+        .Produces(StatusCodes.Status400BadRequest);
+
         return routes;
     }
 

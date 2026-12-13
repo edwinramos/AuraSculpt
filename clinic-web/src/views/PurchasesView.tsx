@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   api,
   MedicalSupplyDto,
   SupplierPurchaseDto,
+  InvoiceOcrResult,
+  InvoiceOcrLine,
 } from '../api';
 
 interface Props {
@@ -49,9 +51,71 @@ export const PurchasesView: React.FC<Props> = ({
   const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
+  // OCR state
+  const [ocrProcessing, setOcrProcessing] = useState(false);
+  const [ocrError, setOcrError] = useState<string | null>(null);
+  const [ocrResult, setOcrResult] = useState<InvoiceOcrResult | null>(null);
+
   const notify = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(null), 5000);
+  };
+
+  // OCR handler: upload invoice image and auto-fill form
+  const handleInvoiceOcr = useCallback(async (file: File) => {
+    setOcrProcessing(true);
+    setOcrError(null);
+    setOcrResult(null);
+    try {
+      const result = await api.processInvoiceOcr(file);
+      setOcrResult(result);
+      
+      // Auto-fill form fields from OCR result
+      if (result.supplierName) setSupplierName(result.supplierName);
+      if (result.invoiceNumber) setInvoiceNumber(result.invoiceNumber);
+      if (result.purchaseDate) setPurchaseDate(result.purchaseDate);
+      if (result.currency) setCurrency(result.currency);
+      
+      // If OCR detected lines, populate the product lines
+      if (result.lines && result.lines.length > 0) {
+        const newLines: LineDraft[] = result.lines.map((ocrLine) => {
+          // Try to match the supply name to existing supplies
+          const matchedSupply = supplies.find(
+            (s) => s.name.toLowerCase().includes(ocrLine.supplyName?.toLowerCase() ?? '') ||
+                   ocrLine.supplyName?.toLowerCase().includes(s.name.toLowerCase())
+          );
+          
+          return {
+            medicalSupplyId: matchedSupply?.id ?? supplies[0]?.id ?? '',
+            lotNumber: ocrLine.lotNumber ?? `#LOTE-${Date.now().toString(36).toUpperCase()}`,
+            expiryDate: ocrLine.expiryDate ?? new Date(Date.now() + 365 * 86400000).toISOString().split('T')[0],
+            quantity: ocrLine.quantity ?? 1,
+            unitCost: ocrLine.unitCost ?? matchedSupply?.unitCostUsd ?? 0,
+          };
+        });
+        
+        // Merge with existing lines (add new ones, don't duplicate by supplyId)
+        setLines((prev) => {
+          const existingIds = new Set(prev.map((l) => l.medicalSupplyId));
+          const uniqueNew = newLines.filter((l) => !existingIds.has(l.medicalSupplyId) && l.medicalSupplyId);
+          return [...prev, ...uniqueNew];
+        });
+      }
+      
+      notify('✅ Factura procesada: datos extraídos y formulario auto-completado');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Error al procesar la factura';
+      setOcrError(msg);
+      notify(`❌ ${msg}`);
+    } finally {
+      setOcrProcessing(false);
+    }
+  }, [supplies, notify]);
+
+  // Clear OCR result
+  const clearOcrResult = () => {
+    setOcrResult(null);
+    setOcrError(null);
   };
 
   // Abrir Modal para CREAR nueva compra
@@ -816,20 +880,144 @@ export const PurchasesView: React.FC<Props> = ({
                     </span>
                     <h3 className="text-sm font-bold">Respaldo de la Factura</h3>
                   </div>
-                  <div className="border-2 border-dashed border-primary/40 bg-emerald-50/40 rounded-xl p-3 flex items-center gap-3">
-                    <span className="material-symbols-outlined text-2xl text-primary">
-                      photo_camera
-                    </span>
-                    <div className="text-xs flex-1">
-                      <div className="font-bold">Foto o archivo de factura adjunto</div>
+                  
+                  {/* File upload with drag & drop + OCR */}
+                  <div className="space-y-3">
+                    <div
+                      className={`border-2 border-dashed rounded-xl p-4 transition-colors ${
+                        ocrProcessing
+                          ? 'border-primary bg-primary/5 animate-pulse'
+                          : 'border-primary/40 bg-emerald-50/40 hover:border-primary hover:bg-primary/5'
+                      }`}
+                      onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); }}
+                      onDragLeave={(e) => { e.preventDefault(); e.stopPropagation(); }}
+                      onDrop={(e) => {
+                        e.preventDefault(); e.stopPropagation();
+                        const file = e.dataTransfer.files[0];
+                        if (file) handleInvoiceOcr(file);
+                      }}
+                      onClick={(e) => {
+                        if (e.target === e.currentTarget || (e.target as HTMLElement).classList.contains('drop-zone')) {
+                          const input = document.createElement('input');
+                          input.type = 'file';
+                          input.accept = 'image/jpeg,image/png,image/webp,application/pdf';
+                          input.onchange = () => input.files?.[0] && handleInvoiceOcr(input.files[0]);
+                          input.click();
+                        }
+                      }}
+                    >
+                      <div className="flex items-center gap-3 text-center w-full">
+                        <span className="material-symbols-outlined text-2xl text-primary shrink-0">
+                          {ocrProcessing ? 'hourglass_empty' : 'photo_camera'}
+                        </span>
+                        <div className="flex-1 text-xs">
+                          {ocrProcessing ? (
+                            <div className="flex flex-col items-center gap-1">
+                              <div className="font-bold">Procesando factura con OCR...</div>
+                              <div className="text-on-surface-variant">Extrayendo proveedor, NCF, productos, totales</div>
+                            </div>
+                          ) : (
+                            <>
+                              <div className="font-bold">Sube una foto/archivo de la factura (JPG, PNG, PDF)</div>
+                              <div className="text-on-surface-variant">
+                                Arrastra aquí o haz clic para seleccionar · Auto-llena proveedor, NCF, fecha, productos y totales
+                              </div>
+                            </>
+                          )}
+                        </div>
+                        {ocrResult && (
+                          <button
+                            type="button"
+                            onClick={clearOcrResult}
+                            className="shrink-0 text-on-surface-variant hover:text-error text-xs font-semibold px-2 py-1"
+                            title="Limpiar resultado OCR"
+                          >
+                            ✕ Limpiar
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* OCR Result Preview */}
+                    {ocrResult && (
+                      <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 animate-slide-in">
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="flex items-center gap-1.5 text-xs font-bold text-emerald-800">
+                            <span className="material-symbols-outlined text-sm">smart_toy</span>
+                            Datos extraídos por OCR (mock)
+                          </span>
+                          <span className="text-[10px] text-emerald-600 bg-emerald-100 px-2 py-0.5 rounded-full">
+                            Revisa y corrige si es necesario
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                          <div>
+                            <div className="text-emerald-700 font-medium">Proveedor</div>
+                            <div className="mono text-on-surface truncate">{ocrResult.supplierName || '—'}</div>
+                          </div>
+                          <div>
+                            <div className="text-emerald-700 font-medium">NCF / Factura</div>
+                            <div className="mono text-on-surface">{ocrResult.invoiceNumber || '—'}</div>
+                          </div>
+                          <div>
+                            <div className="text-emerald-700 font-medium">Fecha</div>
+                            <div className="mono text-on-surface">{ocrResult.purchaseDate || '—'}</div>
+                          </div>
+                          <div>
+                            <div className="text-emerald-700 font-medium">Moneda</div>
+                            <div className="mono text-on-surface">{ocrResult.currency || 'USD'}</div>
+                          </div>
+                          {ocrResult.subtotal !== undefined && (
+                            <div className="sm:col-span-2">
+                              <div className="text-emerald-700 font-medium">Subtotal / ITBIS / Total</div>
+                              <div className="mono text-on-surface">
+                                US$ {ocrResult.subtotal?.toLocaleString()} + {ocrResult.taxItbis?.toLocaleString()} = {ocrResult.total?.toLocaleString()}
+                              </div>
+                            </div>
+                          )}
+                          {ocrResult.lines.length > 0 && (
+                            <div className="sm:col-span-4">
+                              <div className="text-emerald-700 font-medium">Productos detectados ({ocrResult.lines.length})</div>
+                              <div className="flex flex-wrap gap-1.5 mt-1">
+                                {ocrResult.lines.slice(0, 6).map((line, i) => (
+                                  <span key={i} className="px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded text-[10px] border border-emerald-200">
+                                    {line.supplyName ?? 'Insumo'} × {line.quantity} @ {line.unitCost}
+                                  </span>
+                                ))}
+                                {ocrResult.lines.length > 6 && (
+                                  <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded text-[10px]">
+                                    +{ocrResult.lines.length - 6} más
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Error display */}
+                    {ocrError && (
+                      <div className="bg-rose-50 border border-rose-200 rounded-xl p-3 text-xs text-rose-800 flex items-center justify-between">
+                        <span className="flex items-center gap-1.5">
+                          <span className="material-symbols-outlined text-sm">error</span>
+                          {ocrError}
+                        </span>
+                        <button onClick={clearOcrResult} className="text-rose-600 hover:text-rose-800 font-bold">✕</button>
+                      </div>
+                    )}
+
+                    {/* Traditional URL input (fallback) */}
+                    <div className="border border-outline-variant/30 rounded-xl p-3">
+                      <div className="font-bold text-xs text-on-surface-variant mb-1">O ingresa URL manual del respaldo</div>
                       <input
                         type="text"
                         value={invoicePhotoUrl}
                         onChange={(e) => setInvoicePhotoUrl(e.target.value)}
-                        className="mono text-on-surface-variant bg-transparent border-b border-outline-variant/40 w-full mt-0.5"
+                        placeholder="https://.../factura.jpg o ruta local"
+                        className="mono text-on-surface-variant bg-transparent border-b border-outline-variant/40 w-full"
                       />
                     </div>
-                    <span className="material-symbols-outlined text-emerald-600">check_circle</span>
                   </div>
                 </div>
               </div>

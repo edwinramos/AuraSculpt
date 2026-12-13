@@ -147,6 +147,25 @@ export interface SupplierPurchaseDto {
   stockImpacts: StockImpactPreviewDto[];
 }
 
+export interface InvoiceOcrLine {
+  supplyName?: string;
+  lotNumber?: string;
+  expiryDate?: string;
+  quantity?: number;
+  unitCost?: number;
+}
+
+export interface InvoiceOcrResult {
+  supplierName?: string;
+  invoiceNumber?: string;
+  purchaseDate?: string;
+  currency?: string;
+  subtotal?: number;
+  taxItbis?: number;
+  total?: number;
+  lines: InvoiceOcrLine[];
+}
+
 export type CashMovementType =
   | 'Deposit50'
   | 'BalanceSettlement'
@@ -491,6 +510,16 @@ export const api = {
     }),
   markPurchasePaid: (id: string) =>
     request<SupplierPurchaseDto>(`/purchases/${id}/mark-paid`, { method: 'POST' }),
+
+  // OCR factura de compra
+  processInvoiceOcr: (file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return request<InvoiceOcrResult>('/purchases/ocr', {
+      method: 'POST',
+      body: form,
+    });
+  },
 
   getDailyLedger: () => request<DailyFinancialLedgerDto>('/finance/daily-ledger'),
 
