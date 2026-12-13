@@ -41,8 +41,8 @@ type ModuleKey =
 
 const ROLE_PERMISSIONS: Record<UserRole, ModuleKey[]> = {
   Admin: ['agenda', 'seguimiento', 'pacientes', 'inventario', 'caja', 'facturacion', 'configuracion', 'usuarios'],
-  Medico: ['agenda', 'seguimiento', 'pacientes', 'inventario', 'facturacion'],
-  Recepcionista: ['agenda', 'seguimiento', 'pacientes', 'caja', 'facturacion'],
+  Medico: ['agenda', 'seguimiento', 'pacientes', 'inventario'],
+  Recepcionista: ['agenda', 'seguimiento', 'pacientes', 'caja'],
   Contador: ['caja', 'inventario', 'seguimiento', 'facturacion'],
 };
 

@@ -67,6 +67,7 @@ builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy("ClinicAdmin", policy => policy.RequireRole("Admin"));
     options.AddPolicy("ClinicStaff", policy => policy.RequireRole("Admin", "Medico", "Recepcionista", "Contador"));
+    options.AddPolicy("ClinicAccounting", policy => policy.RequireRole("Admin", "Contador"));
 });
 
 builder.Services.ConfigureHttpJsonOptions(o =>
@@ -164,21 +165,27 @@ if (app.Environment.IsDevelopment())
     await AppDbSeeder.SeedAsync(db);
 
     // Seeder de usuario admin por defecto: SOLO en Development.
-    var userCount = await db.Users.CountAsync();
-    if (userCount == 0)
+    // La contraseña DEBE tener al menos 10 caracteres (validación del login).
+    var admin = await db.Users.FirstOrDefaultAsync(u => u.DocumentId == "000-0000000-0");
+    if (admin is null)
     {
-        var admin = new User
+        admin = new User
         {
             DocumentId = "000-0000000-0",
             FullName = "Dr. Milton Herrera",
             Email = "milton.herrera@clinica.com",
-            PasswordHash = PasswordHasher.Hash("admin123"),
             Role = UserRole.Admin,
             IsActive = true
         };
         db.Users.Add(admin);
-        await db.SaveChangesAsync();
     }
+    // En Development siempre fijamos una credencial conocida para el admin sembrado.
+    admin.FullName = "Dr. Milton Herrera";
+    admin.Email = "milton.herrera@clinica.com";
+    admin.Role = UserRole.Admin;
+    admin.IsActive = true;
+    admin.PasswordHash = PasswordHasher.Hash("AdminAura2026!");
+    await db.SaveChangesAsync();
 }
 
 if (!app.Environment.IsDevelopment())

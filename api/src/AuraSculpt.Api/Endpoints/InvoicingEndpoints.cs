@@ -11,7 +11,7 @@ public static class InvoicingEndpoints
 {
     public static IEndpointRouteBuilder MapInvoicingEndpoints(this IEndpointRouteBuilder routes)
     {
-        var group = routes.MapGroup("/invoicing").WithTags("Invoicing");
+        var group = routes.MapGroup("/invoicing").WithTags("Invoicing").RequireAuthorization("ClinicAccounting");
 
         // DGII Config
         group.MapGet("/config", async (IDgiiConfigService service, CancellationToken ct) =>
