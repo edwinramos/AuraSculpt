@@ -1,3 +1,46 @@
+export interface ClinicSettingsDto {
+  id?: string | null;
+  clinicName: string;
+  clinicSubtitle: string;
+  directorName: string;
+  specialtyLabel: string;
+  cityCountry: string;
+  address?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  rnc?: string | null;
+  patientPortalSubtitle: string;
+  updatedAt?: string | null;
+}
+
+export interface UpdateClinicSettingsRequest {
+  clinicName: string;
+  clinicSubtitle?: string | null;
+  directorName?: string | null;
+  specialtyLabel?: string | null;
+  cityCountry?: string | null;
+  address?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  rnc?: string | null;
+  patientPortalSubtitle?: string | null;
+}
+
+export const DEFAULT_CLINIC_SETTINGS: ClinicSettingsDto = {
+  id: null,
+  clinicName: 'AuraSculpt',
+  clinicSubtitle: 'Suite Clínica',
+  directorName: '',
+  specialtyLabel: '',
+  cityCountry: 'República Dominicana',
+  address: null,
+  phone: null,
+  email: null,
+  rnc: null,
+  patientPortalSubtitle: 'Portal del paciente',
+  updatedAt: null,
+};
+
 export interface TreatmentDto {
   id: string;
   name: string;
@@ -348,7 +391,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     let message = errText;
     try {
       const parsed = JSON.parse(errText);
-      if (parsed?.message) message = parsed.message;
+      const firstError = parsed?.errors
+        ? (Object.values(parsed.errors).flat()[0] as string | undefined)
+        : undefined;
+      if (firstError) message = firstError;
+      else if (parsed?.message) message = parsed.message;
+      else if (parsed?.detail) message = parsed.detail;
+      else if (parsed?.title) message = parsed.title;
     } catch {
       // ignore non-json
     }
@@ -358,6 +407,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  getClinicSettings: () => request<ClinicSettingsDto>('/clinic-settings'),
+  updateClinicSettings: (payload: UpdateClinicSettingsRequest) =>
+    request<ClinicSettingsDto>('/clinic-settings', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
   getTreatments: () => request<TreatmentDto[]>('/treatments?onlyActive=false'),
   createTreatment: (payload: Omit<TreatmentDto, 'id' | 'isActive'>) =>
     request<TreatmentDto>('/treatments', { method: 'POST', body: JSON.stringify(payload) }),

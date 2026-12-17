@@ -5,6 +5,7 @@ using AuraSculpt.Domain.Invoicing;
 using AuraSculpt.Domain.Inventory;
 using AuraSculpt.Domain.Patients;
 using AuraSculpt.Domain.Purchases;
+using AuraSculpt.Domain.Settings;
 using AuraSculpt.Domain.Treatments;
 using AuraSculpt.Domain.Users;
 using Microsoft.EntityFrameworkCore;
@@ -29,6 +30,7 @@ public interface IAppDbContext
     DbSet<DgiiConfig> DgiiConfigs { get; }
     DbSet<NcfSequence> NcfSequences { get; }
     DbSet<DgiiSubmission> DgiiSubmissions { get; }
+    DbSet<ClinicSettings> ClinicSettings { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

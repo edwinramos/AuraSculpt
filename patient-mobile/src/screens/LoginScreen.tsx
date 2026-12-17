@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { api, type DepositAccount, type PatientSession, type PatientTreatment } from '../api';
+import { api, DEFAULT_CLINIC_SETTINGS, type ClinicSettings, type DepositAccount, type PatientSession, type PatientTreatment } from '../api';
 import { BookingFields, createInitialBookingDraft, useBookingSlots, type BookingDraft } from './BookScreen';
 import { COUNTRIES, composePhone, dialDigits, formatNational, splitPhone } from '../countries';
 import { Icon, money } from '../ui';
 
-export function LoginScreen({ onLogin }: {
+export function LoginScreen({ clinicSettings = DEFAULT_CLINIC_SETTINGS, onLogin }: {
+  clinicSettings?: ClinicSettings;
   onLogin: (session: PatientSession, nextTab?: 'home' | 'appointments' | 'book') => Promise<void>;
 }) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
@@ -287,8 +288,8 @@ export function LoginScreen({ onLogin }: {
             <Icon name="spa" className="text-2xl" />
           </div>
           <div>
-            <div className="text-sm font-bold uppercase tracking-[0.16em]">AuraSculpt</div>
-            <div className="mono text-[9px] uppercase tracking-[0.18em] text-white/70">Portal del paciente</div>
+            <div className="text-sm font-bold uppercase tracking-[0.16em]">{clinicSettings.clinicName}</div>
+            <div className="mono text-[9px] uppercase tracking-[0.18em] text-white/70">{clinicSettings.patientPortalSubtitle}</div>
           </div>
         </div>
         <h1 className="relative mt-9 text-[31px] font-semibold leading-[1.08] tracking-tight">
@@ -579,7 +580,7 @@ export function LoginScreen({ onLogin }: {
         )}
 
         <div className="mono mt-auto pt-6 text-center text-[9px] uppercase tracking-[0.16em] text-outline">
-          AuraSculpt Clinical Suite · v0.1
+          {[clinicSettings.clinicName, clinicSettings.clinicSubtitle, clinicSettings.cityCountry].filter(Boolean).join(' · ')}
         </div>
       </div>
     </div>

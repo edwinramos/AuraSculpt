@@ -238,6 +238,7 @@ api.MapPurchaseEndpoints();
 api.MapFinanceEndpoints();
 api.MapPatientPortalEndpoints();
 api.MapInvoicingEndpoints();
+api.MapClinicSettingsEndpoints();
 
 app.Run();
 

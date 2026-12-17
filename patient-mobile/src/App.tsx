@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  api, DepositAccount, PatientAppointment, PatientProfile, PatientSession,
-  PatientTreatment, sessionStore,
+  api, ClinicSettings, DEFAULT_CLINIC_SETTINGS, DepositAccount, PatientAppointment,
+  PatientProfile, PatientSession, PatientTreatment, sessionStore,
 } from './api';
 import { Icon } from './ui';
 import { LoginScreen } from './screens/LoginScreen';
@@ -25,6 +25,7 @@ export const App: React.FC = () => {
   const [appointments, setAppointments] = useState<PatientAppointment[]>([]);
   const [treatments, setTreatments] = useState<PatientTreatment[]>([]);
   const [accounts, setAccounts] = useState<DepositAccount[]>([]);
+  const [clinicSettings, setClinicSettings] = useState<ClinicSettings>(DEFAULT_CLINIC_SETTINGS);
   const [tab, setTab] = useState<Tab>('home');
   const [booting, setBooting] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -50,12 +51,14 @@ export const App: React.FC = () => {
   const loadData = useCallback(async () => {
     setSyncing(true);
     try {
-      const [appts, trs, accs] = await Promise.all([
+      const [appts, trs, accs, cs] = await Promise.all([
         api.appointments(), api.treatments(), api.depositAccounts(),
+        api.getClinicSettings().catch(() => DEFAULT_CLINIC_SETTINGS),
       ]);
       setAppointments(appts);
       setTreatments(trs);
       setAccounts(accs);
+      setClinicSettings(cs);
       setError(null);
     } catch (err) {
       if (!sessionStore.read()) {
@@ -67,6 +70,14 @@ export const App: React.FC = () => {
       setSyncing(false);
     }
   }, []);
+
+  useEffect(() => {
+    api.getClinicSettings().then(setClinicSettings).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    document.title = `${clinicSettings.clinicName} · ${clinicSettings.patientPortalSubtitle}`;
+  }, [clinicSettings.clinicName, clinicSettings.patientPortalSubtitle]);
 
   useEffect(() => {
     let alive = true;
@@ -114,7 +125,7 @@ export const App: React.FC = () => {
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary-container text-white shadow-lg">
             <Icon name="spa" className="text-3xl" />
           </div>
-          <div className="mono text-[10px] uppercase tracking-[0.2em] text-primary">AuraSculpt</div>
+          <div className="mono text-[10px] uppercase tracking-[0.2em] text-primary">{clinicSettings.clinicName}</div>
           <Icon name="progress_activity" className="animate-spin text-lg text-primary" />
         </div>
       </div>
@@ -125,7 +136,7 @@ export const App: React.FC = () => {
     <div className="flex min-h-dvh justify-center bg-surface-container-high md:items-center md:p-6">
       <div className="relative flex h-dvh w-full max-w-[560px] flex-col overflow-hidden bg-surface shadow-2xl md:h-[min(900px,calc(100dvh-3rem))] md:rounded-[32px] md:border md:border-outline-variant/50">
         {!session || !profile ? (
-          <LoginScreen onLogin={handleLogin} />
+          <LoginScreen clinicSettings={clinicSettings} onLogin={handleLogin} />
         ) : (
           <>
             <header className="z-20 shrink-0 border-b border-outline-variant/30 bg-surface/95 px-5 pb-3 pt-[max(0.85rem,env(safe-area-inset-top))] backdrop-blur-xl">
@@ -135,8 +146,8 @@ export const App: React.FC = () => {
                     <Icon name="spa" className="text-xl" />
                   </div>
                   <div>
-                    <div className="text-[13px] font-bold uppercase tracking-[0.14em] leading-tight">AuraSculpt</div>
-                    <div className="mono text-[9px] uppercase tracking-[0.14em] text-on-surface-variant">Portal del paciente</div>
+                    <div className="text-[13px] font-bold uppercase tracking-[0.14em] leading-tight">{clinicSettings.clinicName}</div>
+                    <div className="mono text-[9px] uppercase tracking-[0.14em] text-on-surface-variant">{clinicSettings.patientPortalSubtitle}</div>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
@@ -170,6 +181,7 @@ export const App: React.FC = () => {
                 <HomeScreen
                   profile={profile}
                   appointments={appointments}
+                  clinicSettings={clinicSettings}
                   onTab={setTab}
                   onOpenAppointment={(a) => { setTab('appointments'); window.setTimeout(() => {
                     document.querySelector<HTMLButtonElement>(`[data-appointment="${a.id}"]`)?.click();
@@ -203,6 +215,7 @@ export const App: React.FC = () => {
                 <ProfileScreen
                   profile={profile}
                   appointmentCount={appointments.length}
+                  clinicSettings={clinicSettings}
                   onLogout={handleLogout}
                 />
               )}

@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { api, setStoredSession, UserDto } from '../api';
+import { api, ClinicSettingsDto, DEFAULT_CLINIC_SETTINGS, setStoredSession, UserDto } from '../api';
 
 interface LoginViewProps {
+  clinicSettings?: ClinicSettingsDto;
   onLoggedIn: (user: UserDto) => void;
 }
 
-export const LoginView: React.FC<LoginViewProps> = ({ onLoggedIn }) => {
+export const LoginView: React.FC<LoginViewProps> = ({ clinicSettings = DEFAULT_CLINIC_SETTINGS, onLoggedIn }) => {
   const [documentId, setDocumentId] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -35,12 +36,12 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoggedIn }) => {
       <div className="w-full max-w-md bg-white rounded-2xl border border-outline-variant/30 shadow-sm p-8">
         <div className="flex items-center gap-3 mb-6">
           <div className="w-11 h-11 rounded-xl bg-primary-container flex items-center justify-center text-white font-bold text-lg">
-            A
+            {(clinicSettings.clinicName.trim().charAt(0) || 'A').toUpperCase()}
           </div>
-          <div>
-            <h1 className="text-lg font-bold tracking-wider uppercase">AURASCULPT</h1>
-            <p className="mono text-[11px] text-on-surface-variant uppercase">
-              Suite Clínica · Acceso de Personal
+          <div className="min-w-0">
+            <h1 className="text-lg font-bold tracking-wider uppercase truncate">{clinicSettings.clinicName}</h1>
+            <p className="mono text-[11px] text-on-surface-variant uppercase truncate">
+              {clinicSettings.clinicSubtitle} · Acceso de Personal
             </p>
           </div>
         </div>

@@ -3,6 +3,8 @@ import {
   api,
   AppointmentDto,
   BankAccountDto,
+  ClinicSettingsDto,
+  DEFAULT_CLINIC_SETTINGS,
   CabinDto,
   clearStoredSession,
   DailyFinancialLedgerDto,
@@ -27,6 +29,7 @@ import { InventoryAndPurchasesView } from './views/InventoryAndPurchasesView';
 import { InvoicingView } from './views/InvoicingView';
 import { LoginView } from './views/LoginView';
 import { PatientsView } from './views/PatientsView';
+import { ClinicSettingsView } from './views/ClinicSettingsView';
 import { UsersView } from './views/UsersView';
 
 type ModuleKey =
@@ -37,10 +40,11 @@ type ModuleKey =
   | 'caja'
   | 'facturacion'
   | 'configuracion'
+  | 'clinica'
   | 'usuarios';
 
 const ROLE_PERMISSIONS: Record<UserRole, ModuleKey[]> = {
-  Admin: ['agenda', 'seguimiento', 'pacientes', 'inventario', 'caja', 'facturacion', 'configuracion', 'usuarios'],
+  Admin: ['agenda', 'seguimiento', 'pacientes', 'inventario', 'caja', 'facturacion', 'configuracion', 'clinica', 'usuarios'],
   Medico: ['agenda', 'seguimiento', 'pacientes', 'inventario'],
   Recepcionista: ['agenda', 'seguimiento', 'pacientes', 'caja'],
   Contador: ['caja', 'inventario', 'seguimiento', 'facturacion'],
@@ -94,12 +98,13 @@ export const App: React.FC = () => {
   const [supplies, setSupplies] = useState<MedicalSupplyDto[]>([]);
   const [purchases, setPurchases] = useState<SupplierPurchaseDto[]>([]);
   const [ledger, setLedger] = useState<DailyFinancialLedgerDto | null>(null);
+  const [clinicSettings, setClinicSettings] = useState<ClinicSettingsDto>(DEFAULT_CLINIC_SETTINGS);
   const [apiError, setApiError] = useState<string | null>(null);
 
   const loadAll = useCallback(async () => {
     try {
       setApiError(null);
-      const [t, cats, b, cab, pat, a, s, p, l, subs] = await Promise.all([
+      const [t, cats, b, cab, pat, a, s, p, l, subs, cs] = await Promise.all([
         api.getTreatments(),
         api.getTreatmentCategories(),
         api.getBankAccounts(),
@@ -110,6 +115,7 @@ export const App: React.FC = () => {
         api.getPurchases(),
         api.getDailyLedger(),
         api.getSubmissions().catch(() => []),
+        api.getClinicSettings().catch(() => DEFAULT_CLINIC_SETTINGS),
       ]);
       setTreatments(t);
       setCategories(cats);
@@ -123,10 +129,19 @@ export const App: React.FC = () => {
       setPendingSubmissionCount(
         subs.filter((x) => x.status === 'Pending' || x.status === 'Sent').length,
       );
+      setClinicSettings(cs);
     } catch (e: any) {
       setApiError(e.message ?? 'No se pudo conectar con la API .NET 10');
     }
   }, []);
+
+  useEffect(() => {
+    api.getClinicSettings().then(setClinicSettings).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    document.title = `${clinicSettings.clinicName} · ${clinicSettings.clinicSubtitle}`;
+  }, [clinicSettings.clinicName, clinicSettings.clinicSubtitle]);
 
   useEffect(() => {
     const onUnauthorized = () => setCurrentUser(null);
@@ -154,7 +169,7 @@ export const App: React.FC = () => {
   };
 
   if (!currentUser) {
-    return <LoginView onLoggedIn={(user) => setCurrentUser(user)} />;
+    return <LoginView clinicSettings={clinicSettings} onLoggedIn={(user) => setCurrentUser(user)} />;
   }
 
   const allowedModules = ROLE_PERMISSIONS[currentUser.role] ?? ['agenda'];
@@ -228,6 +243,11 @@ export const App: React.FC = () => {
       icon: 'tune',
     },
     {
+      key: 'clinica',
+      label: 'Configuración de Clínica',
+      icon: 'domain',
+    },
+    {
       key: 'usuarios',
       label: 'Usuarios y Roles',
       icon: 'manage_accounts',
@@ -256,15 +276,15 @@ export const App: React.FC = () => {
             }`}
           >
             <div className="w-9 h-9 rounded-xl bg-primary-container flex items-center justify-center text-white font-bold shrink-0">
-              A
+              {(clinicSettings.clinicName.trim().charAt(0) || 'A').toUpperCase()}
             </div>
             {!sidebarCollapsed && (
               <div className="min-w-0">
-                <div className="text-[15px] font-bold tracking-wider uppercase leading-tight">
-                  AURASCULPT
+                <div className="text-[15px] font-bold tracking-wider uppercase leading-tight truncate">
+                  {clinicSettings.clinicName}
                 </div>
-                <div className="mono text-[10px] text-on-surface-variant uppercase">
-                  DR. MILTON HERRERA
+                <div className="mono text-[10px] text-on-surface-variant uppercase truncate">
+                  {clinicSettings.directorName || clinicSettings.clinicSubtitle}
                 </div>
               </div>
             )}
@@ -358,7 +378,7 @@ export const App: React.FC = () => {
               </span>
             </button>
             <div className="flex items-center gap-2 text-xs text-on-surface-variant mono uppercase truncate">
-              <span>AURASCULPT SUITE</span>
+              <span>{clinicSettings.clinicName} · {clinicSettings.clinicSubtitle}</span>
               <span>/</span>
               <span className="text-primary font-bold">
                 {navItems.find((n) => n.key === activeModule)?.label}
@@ -379,6 +399,7 @@ export const App: React.FC = () => {
               appointments={appointments}
               supplies={supplies}
               cabins={cabins}
+              clinicSettings={clinicSettings}
               focusedAppointmentId={focusedAppointmentId}
               onRefresh={loadAll}
               onOpenNewAppointment={() => {
@@ -471,6 +492,13 @@ export const App: React.FC = () => {
               cabins={cabins}
               appointments={appointments}
               onRefresh={loadAll}
+            />
+          )}
+
+          {activeModule === 'clinica' && currentUser.role === 'Admin' && (
+            <ClinicSettingsView
+              settings={clinicSettings}
+              onSaved={(updated) => setClinicSettings(updated)}
             />
           )}
 

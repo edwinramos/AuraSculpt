@@ -6,6 +6,7 @@ using AuraSculpt.Domain.Invoicing;
 using AuraSculpt.Domain.Inventory;
 using AuraSculpt.Domain.Patients;
 using AuraSculpt.Domain.Purchases;
+using AuraSculpt.Domain.Settings;
 using AuraSculpt.Domain.Treatments;
 using AuraSculpt.Domain.Users;
 using Microsoft.EntityFrameworkCore;
@@ -32,6 +33,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<DgiiConfig> DgiiConfigs => Set<DgiiConfig>();
     public DbSet<NcfSequence> NcfSequences => Set<NcfSequence>();
     public DbSet<DgiiSubmission> DgiiSubmissions => Set<DgiiSubmission>();
+    public DbSet<ClinicSettings> ClinicSettings => Set<ClinicSettings>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

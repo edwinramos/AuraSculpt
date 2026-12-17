@@ -1,6 +1,36 @@
 const API_BASE = import.meta.env.VITE_API_URL ?? '/api';
 const STORAGE_KEY = 'aurasculpt.patient.session';
 
+export interface ClinicSettings {
+  id?: string | null;
+  clinicName: string;
+  clinicSubtitle: string;
+  directorName: string;
+  specialtyLabel: string;
+  cityCountry: string;
+  address?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  rnc?: string | null;
+  patientPortalSubtitle: string;
+  updatedAt?: string | null;
+}
+
+export const DEFAULT_CLINIC_SETTINGS: ClinicSettings = {
+  id: null,
+  clinicName: 'AuraSculpt',
+  clinicSubtitle: 'Suite Clínica',
+  directorName: '',
+  specialtyLabel: '',
+  cityCountry: 'República Dominicana',
+  address: null,
+  phone: null,
+  email: null,
+  rnc: null,
+  patientPortalSubtitle: 'Portal del paciente',
+  updatedAt: null,
+};
+
 export type AppointmentStatus =
   | 'DepositUnderReview' | 'Confirmed' | 'InAnesthesia'
   | 'InProcedure' | 'Completed' | 'Cancelled';
@@ -126,6 +156,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  getClinicSettings: () => request<ClinicSettings>('/clinic-settings'),
   requestLoginOtp: (phone: string, email: string) =>
     request<OtpChallenge>('/patient-portal/auth/login/otp/request', {
       method: 'POST', body: JSON.stringify({ phone, email }),

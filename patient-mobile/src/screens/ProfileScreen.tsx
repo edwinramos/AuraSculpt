@@ -1,10 +1,11 @@
 import React from 'react';
-import type { PatientProfile } from '../api';
+import { DEFAULT_CLINIC_SETTINGS, type ClinicSettings, type PatientProfile } from '../api';
 import { Icon, ScreenTitle } from '../ui';
 
-export function ProfileScreen({ profile, appointmentCount, onLogout }: {
+export function ProfileScreen({ profile, appointmentCount, clinicSettings = DEFAULT_CLINIC_SETTINGS, onLogout }: {
   profile: PatientProfile;
   appointmentCount: number;
+  clinicSettings?: ClinicSettings;
   onLogout: () => void;
 }) {
   const initials = profile.fullName.split(/\s+/).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
@@ -56,8 +57,8 @@ export function ProfileScreen({ profile, appointmentCount, onLogout }: {
           <div className="mt-1 text-[11px] text-on-surface-variant">Citas registradas</div>
         </div>
         <div className="rounded-2xl bg-surface-container p-4">
-          <div className="text-xl font-semibold text-primary">AuraSculpt</div>
-          <div className="mt-1 text-[11px] text-on-surface-variant">Clinical Suite v0.1</div>
+          <div className="truncate text-xl font-semibold text-primary">{clinicSettings.clinicName}</div>
+          <div className="mt-1 truncate text-[11px] text-on-surface-variant">{clinicSettings.clinicSubtitle}</div>
         </div>
       </div>
 
@@ -69,8 +70,20 @@ export function ProfileScreen({ profile, appointmentCount, onLogout }: {
       </button>
 
       <p className="pb-2 text-center text-[10px] leading-relaxed text-on-surface-variant">
-        Dr. Milton Herrera · Cirujano Armonizador<br />
-        <span className="mono">AURASCULPT · SANTIAGO, RD</span>
+        {(clinicSettings.directorName || clinicSettings.specialtyLabel) && (
+          <>
+            {[clinicSettings.directorName, clinicSettings.specialtyLabel].filter(Boolean).join(' · ')}<br />
+          </>
+        )}
+        <span className="mono">
+          {[clinicSettings.clinicName.toUpperCase(), clinicSettings.cityCountry.toUpperCase()].filter(Boolean).join(' · ')}
+        </span>
+        {(clinicSettings.address || clinicSettings.phone) && (
+          <>
+            <br />
+            <span>{[clinicSettings.address, clinicSettings.phone].filter(Boolean).join(' · ')}</span>
+          </>
+        )}
       </p>
     </div>
   );

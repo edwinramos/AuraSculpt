@@ -1,5 +1,5 @@
 import React from 'react';
-import type { PatientAppointment, PatientProfile } from '../api';
+import { DEFAULT_CLINIC_SETTINGS, type ClinicSettings, type PatientAppointment, type PatientProfile } from '../api';
 import {
   Icon, STATUS, clockTime, dayNumber, greeting,
   longDate, money, monthShort, shortDate,
@@ -10,11 +10,12 @@ type Tab = 'home' | 'appointments' | 'book' | 'profile';
 interface Props {
   profile: PatientProfile;
   appointments: PatientAppointment[];
+  clinicSettings?: ClinicSettings;
   onTab: (tab: Tab) => void;
   onOpenAppointment: (appointment: PatientAppointment) => void;
 }
 
-export function HomeScreen({ profile, appointments, onTab, onOpenAppointment }: Props) {
+export function HomeScreen({ profile, appointments, clinicSettings = DEFAULT_CLINIC_SETTINGS, onTab, onOpenAppointment }: Props) {
   const active = appointments
     .filter((a) => a.status !== 'Completed' && a.status !== 'Cancelled')
     .sort((a, b) => +new Date(a.scheduledAt) - +new Date(b.scheduledAt));
@@ -149,7 +150,9 @@ export function HomeScreen({ profile, appointments, onTab, onOpenAppointment }: 
 
       <p className="pb-2 text-center text-[10px] leading-relaxed text-on-surface-variant">
         {longDate(next?.scheduledAt ?? new Date().toISOString())}<br />
-        <span className="mono">AURASCULPT · DR. MILTON HERRERA</span>
+        <span className="mono">
+          {[clinicSettings.clinicName.toUpperCase(), clinicSettings.directorName.toUpperCase()].filter(Boolean).join(' · ')}
+        </span>
       </p>
     </div>
   );

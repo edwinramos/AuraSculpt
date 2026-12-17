@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { api, AppointmentDto, CabinDto, MedicalSupplyDto } from '../api';
+import { api, AppointmentDto, CabinDto, ClinicSettingsDto, DEFAULT_CLINIC_SETTINGS, MedicalSupplyDto } from '../api';
 import {
   formatAppointmentSlot,
   RescheduleAppointmentModal,
@@ -10,6 +10,7 @@ export interface AgendaCalendarViewProps {
   appointments: AppointmentDto[];
   supplies: MedicalSupplyDto[];
   cabins?: CabinDto[];
+  clinicSettings?: ClinicSettingsDto;
   focusedAppointmentId?: string | null;
   onRefresh: () => Promise<void>;
   onOpenNewAppointment: () => void;
@@ -101,6 +102,7 @@ export const AgendaCalendarView: React.FC<AgendaCalendarViewProps> = ({
   appointments,
   supplies,
   cabins = [],
+  clinicSettings = DEFAULT_CLINIC_SETTINGS,
   focusedAppointmentId,
   onRefresh,
   onOpenNewAppointment,
@@ -366,7 +368,7 @@ export const AgendaCalendarView: React.FC<AgendaCalendarViewProps> = ({
           <div className="flex items-center gap-1.5 text-primary mono text-xs font-semibold">
             <span className="w-2 h-2 rounded-full bg-primary animate-ping"></span>
             <span className="tracking-widest uppercase">
-              Calendario Operativo · Consultorio Dr. Milton Herrera
+              Calendario Operativo · {clinicSettings.clinicName}{clinicSettings.directorName ? ` · ${clinicSettings.directorName}` : ''}
             </span>
           </div>
           <h1 className="text-2xl font-bold text-on-surface tracking-tight">Agenda</h1>

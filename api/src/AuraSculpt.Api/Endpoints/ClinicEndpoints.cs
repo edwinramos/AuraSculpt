@@ -4,6 +4,7 @@ using AuraSculpt.Application.Cabins;
 using AuraSculpt.Application.Finance;
 using AuraSculpt.Application.Inventory;
 using AuraSculpt.Application.Purchases;
+using AuraSculpt.Application.Settings;
 using AuraSculpt.Application.Treatments;
 using AuraSculpt.Application.Vouchers;
 using AuraSculpt.Domain.Appointments;
@@ -249,6 +250,21 @@ public static class ClinicEndpoints
             var res = await sender.Send(new DeleteCabinCommand(id), ct);
             return res is null ? Results.NotFound() : Results.Ok(res);
         });
+
+        return routes;
+    }
+
+    public static IEndpointRouteBuilder MapClinicSettingsEndpoints(this IEndpointRouteBuilder routes)
+    {
+        var group = routes.MapGroup("/clinic-settings").WithTags("ClinicSettings");
+
+        group.MapGet("/", async (ISender sender, CancellationToken ct) =>
+            Results.Ok(await sender.Send(new GetClinicSettingsQuery(), ct)))
+            .AllowAnonymous();
+
+        group.MapPut("/", async (UpdateClinicSettingsCommand cmd, ISender sender, CancellationToken ct) =>
+            Results.Ok(await sender.Send(cmd, ct)))
+            .RequireAuthorization("ClinicAdmin");
 
         return routes;
     }
