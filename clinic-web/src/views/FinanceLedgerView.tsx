@@ -246,7 +246,15 @@ export const FinanceLedgerView: React.FC<Props> = ({
   const countByType = (t: CashMovementType) =>
     periodMovements.filter((m) => m.movementType === t).length;
 
+  const csvText = (value: string) => {
+    // Neutraliza fórmulas de Excel y escapa comillas para CSV válido.
+    const safe = /^[=+@\t\r]/.test(value) ? `'${value}` : value;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
+
   const handleExportCsv = () => {
+    if (filteredMovements.length === 0) return;
+
     const headers = [
       'Fecha_Hora',
       'Direccion',
@@ -261,28 +269,42 @@ export const FinanceLedgerView: React.FC<Props> = ({
       'Salida_DOP',
     ];
     const rows = filteredMovements.map((m) => [
-      `"${new Date(m.occurredAt).toLocaleString('es-DO')}"`,
+      csvText(new Date(m.occurredAt).toLocaleString('es-DO')),
       m.direction === 'IN' ? 'INGRESO' : 'EGRESO',
-      m.movementType,
-      `"${m.referenceCode}"`,
-      `"${m.counterpartyName}"`,
-      `"${m.concept.replace(/"/g, '""')}"`,
-      `"${m.paymentChannel}"`,
-      m.originalCurrency,
-      m.originalAmount,
-      m.direction === 'IN' ? m.amountDop : 0,
-      m.direction === 'OUT' ? m.amountDop : 0,
+      csvText(m.movementType),
+      csvText(m.referenceCode),
+      csvText(m.counterpartyName),
+      csvText(m.concept),
+      csvText(m.paymentChannel),
+      csvText(m.originalCurrency),
+      m.originalAmount.toFixed(2),
+      (m.direction === 'IN' ? m.amountDop : 0).toFixed(2),
+      (m.direction === 'OUT' ? m.amountDop : 0).toFixed(2),
     ]);
+
+    // BOM para que Excel lea los acentos correctamente; Blob evita límites
+    // y problemas de data URLs con '#' o caracteres especiales.
     const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
+      '\ufeff' +
+      [headers.join(','), ...rows.map((row) => row.join(','))].join('\r\n');
+    const blob = new Blob([csvContent], {
+      type: 'text/csv;charset=utf-8;',
+    });
+    const url = URL.createObjectURL(blob);
+
+    const periodSuffix =
+      periodMode === 'month'
+        ? `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+        : periodMode === 'all'
+          ? 'todo'
+          : selectedDate;
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `movimientos_caja_aurasculpt_${selectedDate}.csv`);
+    link.href = url;
+    link.download = `movimientos_caja_aurasculpt_${periodSuffix}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   return (
@@ -314,7 +336,8 @@ export const FinanceLedgerView: React.FC<Props> = ({
           <button
             type="button"
             onClick={handleExportCsv}
-            className="inline-flex items-center gap-1.5 bg-white border border-outline-variant/40 hover:bg-surface-container-low text-on-surface px-4 py-2 rounded-full text-xs font-semibold shadow-2xs"
+            disabled={filteredMovements.length === 0}
+            className="inline-flex items-center gap-1.5 bg-white border border-outline-variant/40 hover:bg-surface-container-low text-on-surface px-4 py-2 rounded-full text-xs font-semibold shadow-2xs disabled:cursor-not-allowed disabled:opacity-50"
           >
             <span className="material-symbols-outlined text-base text-primary">download</span>
             <span>Exportar Movimientos CSV</span>
